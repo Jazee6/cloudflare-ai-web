@@ -7,6 +7,7 @@ import {
   type StoredMessage,
   type UsageRecord,
 } from "@/lib/db";
+import { MAX_SESSION_NAME_LENGTH } from "@/lib/conversation-store";
 import { blobToDataUrl } from "@/lib/image-compression";
 import type { MessageKey } from "@/locales/en";
 
@@ -36,10 +37,17 @@ const exportedMessageSchema = v.object({
 
 const exportedSessionSchema = v.object({
   id: v.pipe(v.string(), v.minLength(1), v.maxLength(128)),
-  name: v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
+  name: v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_SESSION_NAME_LENGTH)),
   updatedAt: v.pipe(
     v.string(),
     v.check((value) => !Number.isNaN(Date.parse(value))),
+  ),
+  /** Absent for conversations that are not pinned and from backups made before pinning. */
+  pinnedAt: v.optional(
+    v.pipe(
+      v.string(),
+      v.check((value) => !Number.isNaN(Date.parse(value))),
+    ),
   ),
   messages: v.array(exportedMessageSchema),
 });
@@ -179,6 +187,7 @@ export const exportConversationHistory = async (
       id: session.id,
       name: session.name,
       updatedAt: new Date(session.updatedAt).toISOString(),
+      ...(session.pinnedAt ? { pinnedAt: new Date(session.pinnedAt).toISOString() } : {}),
       messages: await exportMessages(messages, options.includeImages),
     });
   }
@@ -278,6 +287,7 @@ export const importConversationHistory = async (
         id: session.id,
         name: session.name,
         updatedAt: new Date(session.updatedAt),
+        ...(session.pinnedAt ? { pinnedAt: new Date(session.pinnedAt) } : {}),
       });
 
       for (const message of session.messages) {

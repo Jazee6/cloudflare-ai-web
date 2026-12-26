@@ -19,16 +19,16 @@ import {
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { MAX_GROUP_NAME_LENGTH } from "@/lib/model-layout";
 import { useI18n } from "@/hooks/use-i18n";
 
-/** Names a new Model Group or renames a custom one. */
-export const ModelGroupDialog = ({
+/** Asks for a name, such as a Model Group's or a conversation's. */
+export const NameDialog = ({
   open,
   onOpenChange,
   title,
   submitLabel,
   initialName = "",
+  maxLength,
   onSubmit,
 }: {
   open: boolean;
@@ -36,21 +36,22 @@ export const ModelGroupDialog = ({
   title: string;
   submitLabel: string;
   initialName?: string;
+  maxLength: number;
   onSubmit: (name: string) => void;
 }) => {
   const { t } = useI18n();
   const isMobile = useIsMobile();
-  const groupNameSchema = v.object({
+  const nameSchema = v.object({
     name: v.pipe(
       v.string(),
       v.trim(),
-      v.minLength(1, t("modelGroup.nameRequired")),
-      v.maxLength(MAX_GROUP_NAME_LENGTH, t("validation.maxLength", { max: MAX_GROUP_NAME_LENGTH })),
+      v.minLength(1, t("nameDialog.required")),
+      v.maxLength(maxLength, t("validation.maxLength", { max: maxLength })),
     ),
   });
   const form = useForm({
     defaultValues: { name: initialName },
-    validators: { onSubmit: groupNameSchema },
+    validators: { onSubmit: nameSchema },
     onSubmit: ({ value }) => {
       onSubmit(value.name.trim());
       onOpenChange(false);
@@ -73,9 +74,9 @@ export const ModelGroupDialog = ({
             : (firstError as { message?: string } | undefined)?.message;
         return (
           <Field data-invalid={errorMessage ? "true" : undefined}>
-            <FieldLabel htmlFor="model-group-name">{t("modelGroup.name")}</FieldLabel>
+            <FieldLabel htmlFor="name-dialog-name">{t("nameDialog.name")}</FieldLabel>
             <Input
-              id="model-group-name"
+              id="name-dialog-name"
               value={field.state.value}
               onBlur={field.handleBlur}
               onChange={(event) => field.handleChange(event.target.value)}

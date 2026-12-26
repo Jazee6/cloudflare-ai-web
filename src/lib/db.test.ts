@@ -24,7 +24,7 @@ test("Dexie schema has session table with &id primary key", () => {
 });
 
 test("Dexie schema version 5 indexes messages by session and creation time", () => {
-  expect(db.verno).toBe(5);
+  expect(db.verno).toBe(6);
   const compoundIndex = db
     .table("message")
     .schema.indexes.find((idx) => idx.name === "[sessionId+createdAt]");

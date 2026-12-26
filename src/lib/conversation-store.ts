@@ -4,7 +4,8 @@ import { type ContextAttachmentData, createContextAttachmentPart } from "@/lib/c
 import { db, type Session, type StoredMessage } from "@/lib/db";
 
 export const CONVERSATION_HISTORY_LOAD_LIMIT = 100;
-export const RECENT_SESSIONS_LIMIT = 100;
+export const SESSIONS_PAGE_SIZE = 100;
+export const MAX_SESSION_NAME_LENGTH = 200;
 const SESSION_NAME_LENGTH = 20;
 
 const loadNewestMessages = async (sessionId: string, limit: number): Promise<StoredMessage[]> => {
@@ -67,8 +68,39 @@ export const replaceConversationResponse = async (
 export const loadConversationHistory = (sessionId: string) =>
   loadNewestMessages(sessionId, CONVERSATION_HISTORY_LOAD_LIMIT);
 
-export const listRecentSessions = (): Promise<Session[]> =>
-  db.session.orderBy("updatedAt").reverse().limit(RECENT_SESSIONS_LIMIT).toArray();
+export interface SessionList {
+  /** Every pinned session, most recently updated first. */
+  pinned: Session[];
+  /** The most recently updated sessions that are not pinned. */
+  recent: Session[];
+  hasMore: boolean;
+}
+
+export const listSessions = async (limit = SESSIONS_PAGE_SIZE): Promise<SessionList> => {
+  const [pinned, recent] = await Promise.all([
+    db.session.orderBy("pinnedAt").toArray(),
+    db.session
+      .orderBy("updatedAt")
+      .reverse()
+      .filter((session) => !session.pinnedAt)
+      .limit(limit + 1)
+      .toArray(),
+  ]);
+  return {
+    pinned: pinned.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()),
+    recent: recent.slice(0, limit),
+    hasMore: recent.length > limit,
+  };
+};
+
+export const renameConversation = async (sessionId: string, name: string) => {
+  await db.session.update(sessionId, { name: name.trim().slice(0, MAX_SESSION_NAME_LENGTH) });
+};
+
+export const setConversationPinned = async (sessionId: string, pinned: boolean) => {
+  // Setting undefined removes the property, and with it the session from the index.
+  await db.session.update(sessionId, { pinnedAt: pinned ? new Date() : undefined });
+};
 
 export const deleteConversation = async (sessionId: string) => {
   await db.transaction("rw", db.session, db.message, async () => {

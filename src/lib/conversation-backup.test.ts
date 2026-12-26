@@ -11,6 +11,7 @@ import {
   createUserMessage,
   getStorageStats,
   loadConversationHistory,
+  setConversationPinned,
 } from "@/lib/conversation-store";
 import { db } from "@/lib/db";
 import { getImageBlobs } from "@/lib/image-turn";
@@ -105,6 +106,20 @@ test("getStorageStats counts and clearAllConversations removes every conversatio
   await clearAllConversations();
 
   expect(await getStorageStats()).toEqual({ sessionCount: 0, messageCount: 0 });
+});
+
+test("pinned conversations stay pinned through a backup", async () => {
+  const pinnedId = await createConversation(createUserMessage("pinned"));
+  const plainId = await createConversation(createUserMessage("plain"));
+  await setConversationPinned(pinnedId, true);
+  const pinnedAt = (await db.session.get(pinnedId))?.pinnedAt;
+
+  const backup = JSON.stringify(await exportConversationHistory());
+  await clearAllConversations();
+  expect((await importConversationHistory(backup)).ok).toBe(true);
+
+  expect((await db.session.get(pinnedId))?.pinnedAt).toEqual(pinnedAt!);
+  expect(await db.session.get(plainId)).not.toHaveProperty("pinnedAt");
 });
 
 const usageRecord = (id: string, cost?: number) => ({

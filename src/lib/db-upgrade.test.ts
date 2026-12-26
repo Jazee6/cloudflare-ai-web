@@ -45,7 +45,7 @@ beforeEach(async () => {
 test("5.x Image History becomes an ordinary session of image turns", async () => {
   await upgradeFrom5x((legacy) => legacy.table("message").bulkAdd(legacyImageHistory));
 
-  expect(db.verno).toBe(5);
+  expect(db.verno).toBe(6);
   const session = await db.session.get("image");
   expect(session?.name).toBe("Image History");
   expect(session?.updatedAt).toEqual(legacyImageHistory[1].createdAt);
@@ -84,7 +84,7 @@ test("upgrading 6.0 keeps its history and starts an empty Usage Ledger", async (
   v4.close();
   await db.open();
 
-  expect(db.verno).toBe(5);
+  expect(db.verno).toBe(6);
   expect(await db.session.count()).toBe(1);
   expect(await db.usage.count()).toBe(0);
 });

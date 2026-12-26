@@ -6,10 +6,12 @@ import {
   createConversation,
   createUserMessage,
   deleteConversation,
-  listRecentSessions,
+  listSessions,
   loadConversationHistory,
-  RECENT_SESSIONS_LIMIT,
+  renameConversation,
   replaceConversationResponse,
+  SESSIONS_PAGE_SIZE,
+  setConversationPinned,
 } from "@/lib/conversation-store";
 import { db, type StoredMessage } from "@/lib/db";
 
@@ -53,7 +55,7 @@ afterEach(async () => {
 test("upgrading from v2 keeps Conversation History and orders it by creation time", async () => {
   const history = await loadConversationHistory("legacy");
 
-  expect(db.verno).toBe(5);
+  expect(db.verno).toBe(6);
   expect(history.map(textOf)).toEqual(["message 1", "message 2"]);
 });
 
@@ -73,7 +75,7 @@ test("createConversation stores the first message and names the session from its
   const first = createUserMessage("Explain IndexedDB compound indexes please");
   const sessionId = await createConversation(first);
 
-  const [session] = await listRecentSessions();
+  const [session] = (await listSessions()).recent;
   expect(session).toMatchObject({ id: sessionId, name: "Explain IndexedDB co" });
   expect((await loadConversationHistory(sessionId)).map((message) => message.id)).toEqual([
     first.id,
@@ -93,8 +95,8 @@ test("appendConversationMessage keeps the message id and bumps the session", asy
   expect((await db.session.get(sessionId))?.updatedAt.getTime()).toBeGreaterThan(0);
 });
 
-test("listRecentSessions returns the most recently updated sessions first", async () => {
-  const total = RECENT_SESSIONS_LIMIT + 5;
+test("listSessions returns the most recently updated sessions first, one page at a time", async () => {
+  const total = SESSIONS_PAGE_SIZE + 5;
   await db.session.bulkAdd(
     Array.from({ length: total }, (_, index) => ({
       id: crypto.randomUUID(),
@@ -103,11 +105,44 @@ test("listRecentSessions returns the most recently updated sessions first", asyn
     })),
   );
 
-  const sessions = await listRecentSessions();
+  const firstPage = await listSessions();
+  expect(firstPage.recent).toHaveLength(SESSIONS_PAGE_SIZE);
+  expect(firstPage.recent[0].name).toBe(`session ${total - 1}`);
+  expect(firstPage.recent.at(-1)?.name).toBe("session 5");
+  expect(firstPage.hasMore).toBe(true);
 
-  expect(sessions).toHaveLength(RECENT_SESSIONS_LIMIT);
-  expect(sessions[0].name).toBe(`session ${total - 1}`);
-  expect(sessions.at(-1)?.name).toBe("session 5");
+  const secondPage = await listSessions(SESSIONS_PAGE_SIZE * 2);
+  expect(secondPage.recent).toHaveLength(total);
+  expect(secondPage.hasMore).toBe(false);
+});
+
+test("pinned sessions are listed apart from the page of recent ones", async () => {
+  tick();
+  const old = await createConversation(createUserMessage("old"));
+  tick();
+  const recent = await createConversation(createUserMessage("recent"));
+  const updatedAt = (await db.session.get(old))?.updatedAt;
+
+  await setConversationPinned(old, true);
+  const pinned = await listSessions(1);
+  expect(pinned.pinned.map((session) => session.id)).toEqual([old]);
+  expect(pinned.recent.map((session) => session.id)).toEqual([recent]);
+  expect(pinned.hasMore).toBe(false);
+  expect(pinned.pinned[0].updatedAt).toEqual(updatedAt!);
+
+  await setConversationPinned(old, false);
+  const unpinned = await listSessions();
+  expect(unpinned.pinned).toEqual([]);
+  expect(unpinned.recent.map((session) => session.id)).toEqual([recent, old]);
+});
+
+test("renameConversation keeps the session's place in the list", async () => {
+  const sessionId = await createConversation(createUserMessage("hello"));
+  const before = await db.session.get(sessionId);
+
+  await renameConversation(sessionId, "  Notes  ");
+
+  expect(await db.session.get(sessionId)).toEqual({ ...before!, name: "Notes" });
 });
 
 test("deleteConversation removes only that session and its messages", async () => {
@@ -116,7 +151,7 @@ test("deleteConversation removes only that session and its messages", async () =
 
   await deleteConversation(remove);
 
-  expect((await listRecentSessions()).map((session) => session.id)).toEqual([keep]);
+  expect((await listSessions()).recent.map((session) => session.id)).toEqual([keep]);
   expect(await loadConversationHistory(remove)).toEqual([]);
   expect(await loadConversationHistory(keep)).toHaveLength(1);
 });

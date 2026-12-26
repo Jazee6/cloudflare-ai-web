@@ -5,6 +5,8 @@ export interface Session {
   id: string;
   name: string;
   updatedAt: Date;
+  /** When the visitor pinned the conversation; absent while it is not pinned. */
+  pinnedAt?: Date;
 }
 
 /** A message as persisted in IndexedDB as part of a Conversation History. */
@@ -107,6 +109,13 @@ db.version(4)
 // v5: added the Usage Ledger. It starts empty: earlier responses lack a model id and a price.
 db.version(5).stores({
   session: "&id, name, updatedAt",
+  message: "&id, sessionId, role, metadata, parts, createdAt, [sessionId+createdAt]",
+  usage: "&id, sessionId, createdAt",
+});
+
+// v6: indexed pinnedAt, which only pinned sessions have.
+db.version(6).stores({
+  session: "&id, name, updatedAt, pinnedAt",
   message: "&id, sessionId, role, metadata, parts, createdAt, [sessionId+createdAt]",
   usage: "&id, sessionId, createdAt",
 });

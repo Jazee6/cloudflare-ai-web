@@ -15,14 +15,25 @@ export const zhCN: Record<MessageKey, string> = {
 
   "announcement.details": "详情",
 
+  "sidebar.pinned": "已置顶",
   "sidebar.today": "今天",
   "sidebar.last7Days": "最近 7 天",
   "sidebar.last30Days": "最近 30 天",
   "sidebar.earlier": "更早",
   "sidebar.settings": "设置",
   "sidebar.newChat": "新对话",
+  "sidebar.chatActions": "{name} 的操作",
+  "sidebar.rename": "重命名",
+  "sidebar.renameTitle": "重命名对话",
+  "sidebar.pin": "置顶",
+  "sidebar.unpin": "取消置顶",
   "sidebar.deleteTitle": "确定要删除这个对话吗？",
   "sidebar.deleteDescription": "此操作无法撤销。",
+
+  "search.title": "搜索对话",
+  "search.description": "按名称或消息内容搜索对话",
+  "search.placeholder": "搜索对话……",
+  "search.empty": "没有找到对话。",
 
   "home.greeting": "今天有什么可以帮你？",
   "home.startFailed": "无法开始新对话。",
@@ -177,8 +188,8 @@ export const zhCN: Record<MessageKey, string> = {
 
   "validation.maxLength": "最多 {max} 个字符。",
 
-  "modelGroup.nameRequired": "请输入分组名称。",
-  "modelGroup.name": "名称",
+  "nameDialog.required": "请输入名称。",
+  "nameDialog.name": "名称",
 
   "addModels.title": "添加模型",
   "addModels.add": "添加",

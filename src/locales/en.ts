@@ -13,14 +13,25 @@ export const en = {
 
   "announcement.details": "Details",
 
+  "sidebar.pinned": "Pinned",
   "sidebar.today": "Today",
   "sidebar.last7Days": "Last 7 days",
   "sidebar.last30Days": "Last 30 days",
   "sidebar.earlier": "Earlier",
   "sidebar.settings": "Settings",
   "sidebar.newChat": "New Chat",
+  "sidebar.chatActions": "Actions for {name}",
+  "sidebar.rename": "Rename",
+  "sidebar.renameTitle": "Rename chat",
+  "sidebar.pin": "Pin",
+  "sidebar.unpin": "Unpin",
   "sidebar.deleteTitle": "Are you sure you want to delete this session?",
   "sidebar.deleteDescription": "This action cannot be undone.",
+
+  "search.title": "Search chats",
+  "search.description": "Search chats by name or message",
+  "search.placeholder": "Search chats...",
+  "search.empty": "No chats found.",
 
   "home.greeting": "How can I assist you today?",
   "home.startFailed": "Unable to start a new chat.",
@@ -177,8 +188,8 @@ export const en = {
 
   "validation.maxLength": "Use at most {max} characters.",
 
-  "modelGroup.nameRequired": "Enter a group name.",
-  "modelGroup.name": "Name",
+  "nameDialog.required": "Enter a name.",
+  "nameDialog.name": "Name",
 
   "addModels.title": "Add models",
   "addModels.add": "Add",

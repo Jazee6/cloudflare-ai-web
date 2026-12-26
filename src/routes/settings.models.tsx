@@ -19,10 +19,10 @@ import { type DragControls, Reorder, useDragControls } from "motion/react";
 import { useState } from "react";
 import { AddModelsDialog } from "@/components/add-models-dialog";
 import { useModelCatalogState } from "@/components/model-catalog-provider";
-import { ModelGroupDialog } from "@/components/model-group-dialog";
 import { useModelGroups, useModelLayout } from "@/components/model-layout-provider";
 import { ModelLogo } from "@/components/model-logo";
 import { ModelPriceDialog } from "@/components/model-price-dialog";
+import { NameDialog } from "@/components/name-dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -64,6 +64,7 @@ import {
   deleteCustomGroup,
   EXTERNAL_GROUP_KEY,
   hasStaleLayoutEntries,
+  MAX_GROUP_NAME_LENGTH,
   type ModelLayoutGroup,
   moveModel,
   pruneModelLayout,
@@ -249,7 +250,8 @@ function ModelSettings() {
         onOpenChange={priceDialog.onOpenChange}
       />
 
-      <ModelGroupDialog
+      <NameDialog
+        maxLength={MAX_GROUP_NAME_LENGTH}
         open={groupDialog.open}
         onOpenChange={groupDialog.onOpenChange}
         title={

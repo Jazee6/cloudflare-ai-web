@@ -1,8 +1,19 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { MoreHorizontal, Plus, SettingsIcon } from "lucide-react";
+import {
+  MoreHorizontal,
+  PencilIcon,
+  PinIcon,
+  PinOffIcon,
+  Plus,
+  SearchIcon,
+  SettingsIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import ConversationSearch from "@/components/conversation-search";
 import LoadingIndicator from "@/components/loading-indicator";
+import { NameDialog } from "@/components/name-dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,68 +44,115 @@ import {
   SidebarMenuAction,
   SidebarMenuButton,
   SidebarMenuItem,
+  useSidebar,
 } from "@/components/ui/sidebar";
-import { deleteConversation, listRecentSessions } from "@/lib/conversation-store";
-import type { Session } from "@/lib/db";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useDialogState } from "@/hooks/use-dialog-state";
 import { useI18n } from "@/hooks/use-i18n";
+import {
+  deleteConversation,
+  listSessions,
+  MAX_SESSION_NAME_LENGTH,
+  renameConversation,
+  SESSIONS_PAGE_SIZE,
+  setConversationPinned,
+} from "@/lib/conversation-store";
+import type { Session } from "@/lib/db";
 
 /** Fixed widths so the server and client render the same skeleton. */
 const SKELETON_WIDTHS = ["72%", "56%", "84%", "64%", "48%", "76%"];
 
 interface GroupedSessions {
-  type: "today" | "last7Days" | "last30Days" | "earlier";
+  type: "pinned" | "today" | "last7Days" | "last30Days" | "earlier";
   sessions: Session[];
 }
+
+/** Asks for more sessions whenever the end of the list scrolls into view. */
+const LoadMore = ({ onVisible }: { onVisible: () => void }) => {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!ref.current) {
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        onVisible();
+      }
+    });
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [onVisible]);
+
+  return (
+    <div ref={ref} className="flex justify-center p-2">
+      <Spinner />
+    </div>
+  );
+};
 
 const AppSidebar = () => {
   const sessionId = useParams({ strict: false, select: (params) => params.sessionId });
   const navigate = useNavigate();
   const { t } = useI18n();
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const { setOpenMobile } = useSidebar();
+  const deleteDialog = useDialogState<Session>();
+  const renameDialog = useDialogState<Session>();
+  const [searchOpen, setSearchOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [limit, setLimit] = useState(SESSIONS_PAGE_SIZE);
 
-  const sessions = useLiveQuery(listRecentSessions);
+  const sessions = useLiveQuery(() => listSessions(limit), [limit]);
 
   const groupedSessions = useMemo(
     () =>
-      sessions?.reduce((groups, session) => {
-        const now = new Date();
-        const updatedAt = new Date(session.updatedAt);
-        const diffTime = now.getTime() - updatedAt.getTime();
-        const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+      sessions?.recent.reduce(
+        (groups, session) => {
+          const now = new Date();
+          const updatedAt = new Date(session.updatedAt);
+          const diffTime = now.getTime() - updatedAt.getTime();
+          const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
 
-        let groupType: GroupedSessions["type"];
-        if (diffDays === 0) {
-          groupType = "today";
-        } else if (diffDays <= 7) {
-          groupType = "last7Days";
-        } else if (diffDays <= 30) {
-          groupType = "last30Days";
-        } else {
-          groupType = "earlier";
-        }
+          let groupType: GroupedSessions["type"];
+          if (diffDays === 0) {
+            groupType = "today";
+          } else if (diffDays <= 7) {
+            groupType = "last7Days";
+          } else if (diffDays <= 30) {
+            groupType = "last30Days";
+          } else {
+            groupType = "earlier";
+          }
 
-        const group = groups.find((g) => g.type === groupType);
-        if (group) {
-          group.sessions.push(session);
-        } else {
-          groups.push({ type: groupType, sessions: [session] });
-        }
-        return groups;
-      }, [] as GroupedSessions[]) ?? [],
+          const group = groups.find((g) => g.type === groupType);
+          if (group) {
+            group.sessions.push(session);
+          } else {
+            groups.push({ type: groupType, sessions: [session] });
+          }
+          return groups;
+        },
+        (sessions.pinned.length > 0
+          ? [{ type: "pinned", sessions: sessions.pinned }]
+          : []) as GroupedSessions[],
+      ) ?? [],
     [sessions],
   );
 
+  const loadMore = useCallback(() => setLimit((current) => current + SESSIONS_PAGE_SIZE), []);
+
   const handleDelete = async () => {
-    if (!deleteTarget || deleting) {
+    if (!deleteDialog.data || deleting) {
       return;
     }
     setDeleting(true);
     try {
-      await deleteConversation(deleteTarget);
-      setDeleteConfirmOpen(false);
-      void navigate({ to: "/" });
+      const { id } = deleteDialog.data;
+      await deleteConversation(id);
+      deleteDialog.close();
+      if (id === sessionId) {
+        void navigate({ to: "/" });
+      }
     } finally {
       setDeleting(false);
     }
@@ -123,39 +181,58 @@ const AppSidebar = () => {
               <SidebarGroupLabel>{t(`sidebar.${type}`)}</SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu>
-                  {sessions.map(({ id, name }) => (
-                    <SidebarMenuItem key={id}>
-                      <SidebarMenuButton
-                        render={<Link to="/c/$sessionId" params={{ sessionId: id }} />}
-                        isActive={sessionId === id}
-                      >
-                        {name}
-                        <LoadingIndicator pathname={`/c/${id}`} className="ml-auto" />
-                      </SidebarMenuButton>
+                  {sessions.map((session) => {
+                    const { id, name, pinnedAt } = session;
+                    return (
+                      <SidebarMenuItem key={id}>
+                        <SidebarMenuButton
+                          render={<Link to="/c/$sessionId" params={{ sessionId: id }} />}
+                          isActive={sessionId === id}
+                        >
+                          <span className="truncate">{name}</span>
+                          <LoadingIndicator pathname={`/c/${id}`} className="ml-auto" />
+                        </SidebarMenuButton>
 
-                      {sessionId === id && (
                         <DropdownMenu>
-                          <DropdownMenuTrigger render={<SidebarMenuAction />}>
+                          <DropdownMenuTrigger
+                            render={
+                              <SidebarMenuAction
+                                showOnHover={sessionId !== id}
+                                aria-label={t("sidebar.chatActions", { name })}
+                              />
+                            }
+                          >
                             <MoreHorizontal />
                           </DropdownMenuTrigger>
                           <DropdownMenuContent side="right" align="start">
+                            <DropdownMenuItem onClick={() => renameDialog.show(session)}>
+                              <PencilIcon />
+                              {t("sidebar.rename")}
+                            </DropdownMenuItem>
                             <DropdownMenuItem
-                              onClick={() => {
-                                setDeleteConfirmOpen(true);
-                                setDeleteTarget(id);
-                              }}
+                              onClick={() => void setConversationPinned(id, !pinnedAt)}
                             >
-                              <span className="text-destructive">{t("common.delete")}</span>
+                              {pinnedAt ? <PinOffIcon /> : <PinIcon />}
+                              {pinnedAt ? t("sidebar.unpin") : t("sidebar.pin")}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              variant="destructive"
+                              onClick={() => deleteDialog.show(session)}
+                            >
+                              <Trash2Icon />
+                              {t("common.delete")}
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
-                      )}
-                    </SidebarMenuItem>
-                  ))}
+                      </SidebarMenuItem>
+                    );
+                  })}
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
           ))}
+          {/* Remounts once a page has arrived, so a list still in view asks for the next one. */}
+          {sessions?.hasMore && <LoadMore key={sessions.recent.length} onVisible={loadMore} />}
         </SidebarContent>
         <SidebarFooter>
           <SidebarMenu>
@@ -170,6 +247,24 @@ const AppSidebar = () => {
                 <SettingsIcon />
               </Button>
 
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      aria-label={t("search.title")}
+                      onClick={() => setSearchOpen(true)}
+                    />
+                  }
+                >
+                  <SearchIcon />
+                </TooltipTrigger>
+                <TooltipContent>
+                  {t("search.title")} {/Mac|iP/.test(navigator.platform) ? "⌘K" : "Ctrl+K"}
+                </TooltipContent>
+              </Tooltip>
+
               <Link to="/" className="ml-auto">
                 <Button variant="ghost">
                   {t("sidebar.newChat")}
@@ -181,11 +276,31 @@ const AppSidebar = () => {
         </SidebarFooter>
       </Sidebar>
 
+      <ConversationSearch
+        open={searchOpen}
+        onOpenChange={setSearchOpen}
+        onNavigate={() => setOpenMobile(false)}
+      />
+
+      <NameDialog
+        open={renameDialog.open}
+        onOpenChange={renameDialog.onOpenChange}
+        title={t("sidebar.renameTitle")}
+        submitLabel={t("sidebar.rename")}
+        initialName={renameDialog.data?.name}
+        maxLength={MAX_SESSION_NAME_LENGTH}
+        onSubmit={(name) => {
+          if (renameDialog.data) {
+            void renameConversation(renameDialog.data.id, name);
+          }
+        }}
+      />
+
       <AlertDialog
-        open={deleteConfirmOpen}
+        open={deleteDialog.open}
         onOpenChange={(open) => {
           if (!deleting) {
-            setDeleteConfirmOpen(open);
+            deleteDialog.onOpenChange(open);
           }
         }}
       >
