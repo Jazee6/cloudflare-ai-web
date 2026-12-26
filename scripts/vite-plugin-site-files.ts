@@ -29,7 +29,9 @@ export const sitemapXml = (siteUrl: string) =>
  * them from the site root: `robots.txt`, `sitemap.xml` (only with `SITE_URL`) and the Service
  * Worker stamped with a build ID that changes whenever any client file or the worker changes.
  */
-type Bundle = Parameters<NonNullable<Extract<Plugin["generateBundle"], Function>>>[1];
+type Bundle = Parameters<
+  NonNullable<Extract<Plugin["generateBundle"], (...args: never[]) => unknown>>
+>[1];
 
 /**
  * The client files the app needs to open any page offline: entry chunks and the app's own lazy
