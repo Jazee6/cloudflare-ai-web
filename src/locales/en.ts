@@ -25,6 +25,19 @@ export const en = {
   "sidebar.renameTitle": "Rename chat",
   "sidebar.pin": "Pin",
   "sidebar.unpin": "Unpin",
+  "sidebar.exportMarkdown": "Export Markdown",
+
+  "export.you": "You",
+  "export.assistant": "Assistant",
+  "export.image": "Image",
+  "export.attachment": "Attachment",
+  "export.sources": "Sources",
+  "export.failed": "Unable to export this chat.",
+
+  "codeBlock.code": "Show code",
+  "codeBlock.preview": "Preview",
+  "codeBlock.fullscreen": "Full screen",
+
   "sidebar.deleteTitle": "Are you sure you want to delete this session?",
   "sidebar.deleteDescription": "This action cannot be undone.",
 

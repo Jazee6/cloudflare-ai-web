@@ -1,5 +1,6 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import {
+  DownloadIcon,
   MoreHorizontal,
   PencilIcon,
   PinIcon,
@@ -46,6 +47,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { toast } from "@/components/ui/toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useDialogState } from "@/hooks/use-dialog-state";
 import { useI18n } from "@/hooks/use-i18n";
@@ -57,7 +59,9 @@ import {
   SESSIONS_PAGE_SIZE,
   setConversationPinned,
 } from "@/lib/conversation-store";
+import { exportConversationMarkdown } from "@/lib/conversation-markdown";
 import type { Session } from "@/lib/db";
+import { downloadTextFile } from "@/lib/download";
 
 /** Fixed widths so the server and client render the same skeleton. */
 const SKELETON_WIDTHS = ["72%", "56%", "84%", "64%", "48%", "76%"];
@@ -141,6 +145,21 @@ const AppSidebar = () => {
 
   const loadMore = useCallback(() => setLimit((current) => current + SESSIONS_PAGE_SIZE), []);
 
+  const handleExport = async (id: string) => {
+    try {
+      const { filename, content } = await exportConversationMarkdown(id, {
+        you: t("export.you"),
+        assistant: t("export.assistant"),
+        image: t("export.image"),
+        attachment: t("export.attachment"),
+        sources: t("export.sources"),
+      });
+      downloadTextFile(content, filename, "text/markdown;charset=utf-8");
+    } catch {
+      toast.add({ title: t("export.failed"), type: "error" });
+    }
+  };
+
   const handleDelete = async () => {
     if (!deleteDialog.data || deleting) {
       return;
@@ -214,6 +233,10 @@ const AppSidebar = () => {
                             >
                               {pinnedAt ? <PinOffIcon /> : <PinIcon />}
                               {pinnedAt ? t("sidebar.unpin") : t("sidebar.pin")}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => void handleExport(id)}>
+                              <DownloadIcon />
+                              {t("sidebar.exportMarkdown")}
                             </DropdownMenuItem>
                             <DropdownMenuItem
                               variant="destructive"

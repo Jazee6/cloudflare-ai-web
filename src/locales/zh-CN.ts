@@ -27,6 +27,19 @@ export const zhCN: Record<MessageKey, string> = {
   "sidebar.renameTitle": "重命名对话",
   "sidebar.pin": "置顶",
   "sidebar.unpin": "取消置顶",
+  "sidebar.exportMarkdown": "导出 Markdown",
+
+  "export.you": "你",
+  "export.assistant": "助手",
+  "export.image": "图片",
+  "export.attachment": "附件",
+  "export.sources": "来源",
+  "export.failed": "无法导出这个对话。",
+
+  "codeBlock.code": "查看代码",
+  "codeBlock.preview": "预览",
+  "codeBlock.fullscreen": "全屏",
+
   "sidebar.deleteTitle": "确定要删除这个对话吗？",
   "sidebar.deleteDescription": "此操作无法撤销。",
 

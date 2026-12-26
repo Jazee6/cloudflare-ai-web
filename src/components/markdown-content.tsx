@@ -1,8 +1,11 @@
 import { cjk } from "@streamdown/cjk";
 import { math } from "@streamdown/math";
-import type { ComponentProps } from "react";
+import { CodeIcon, EyeIcon, Maximize2Icon } from "lucide-react";
+import { type ComponentProps, useCallback, useState } from "react";
 import { type ExtraProps, Streamdown, useIsCodeFenceIncomplete } from "streamdown";
 import "streamdown/styles.css";
+import CodePreview from "@/components/code-preview";
+import MessageAction from "@/components/message-action";
 import ZoomableImage from "@/components/zoomable-image";
 import {
   CodeBlock,
@@ -13,7 +16,10 @@ import {
   CodeBlockLine,
   CodeBlockTitle,
 } from "@/components/ui/code-block";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useHighlightedCode } from "@/hooks/use-highlighted-code";
+import { useI18n } from "@/hooks/use-i18n";
+import { getPreviewKind } from "@/lib/code-preview";
 import { cn } from "@/lib/utils";
 
 const MarkdownImage = (imageProps: ComponentProps<"img"> & ExtraProps) => {
@@ -27,23 +33,74 @@ const MarkdownImage = (imageProps: ComponentProps<"img"> & ExtraProps) => {
 };
 
 const MarkdownCodeBlock = ({ code, language }: { code: string; language: string }) => {
+  const { t } = useI18n();
   // True while the closing fence has not arrived yet.
   const incomplete = useIsCodeFenceIncomplete();
   const lines = useHighlightedCode(code, language);
+  const [chosenView, setChosenView] = useState<"code" | "preview">();
+  const [fullscreen, setFullscreen] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const onPreviewError = useCallback(() => {
+    setFailed(true);
+    setFullscreen(false);
+  }, []);
+  const previewKind = incomplete || failed ? undefined : getPreviewKind(language, code);
+  // Diagrams are unreadable as code, while a page only runs when the reader asks for it.
+  const view = chosenView ?? (previewKind === "mermaid" ? "preview" : "code");
+  const previewing = previewKind !== undefined && view === "preview";
 
   return (
     <CodeBlock>
       <CodeBlockHeader>
         <CodeBlockTitle>{language || "text"}</CodeBlockTitle>
         <CodeBlockActions>
+          {previewing && (
+            <MessageAction
+              size="icon-xs"
+              label={t("codeBlock.fullscreen")}
+              onClick={() => setFullscreen(true)}
+            >
+              <Maximize2Icon />
+            </MessageAction>
+          )}
+          {previewKind && (
+            <MessageAction
+              size="icon-xs"
+              label={previewing ? t("codeBlock.code") : t("codeBlock.preview")}
+              onClick={() => setChosenView(previewing ? "code" : "preview")}
+            >
+              {previewing ? <CodeIcon /> : <EyeIcon />}
+            </MessageAction>
+          )}
           <CodeBlockCopyButton value={code} disabled={incomplete} />
         </CodeBlockActions>
       </CodeBlockHeader>
-      <CodeBlockContent>
-        {lines.map((line, index) => (
-          <CodeBlockLine key={index}>{line}</CodeBlockLine>
-        ))}
-      </CodeBlockContent>
+      {previewing ? (
+        <div className={cn("mt-2 border-t", previewKind !== "mermaid" && "h-96")}>
+          {/* Only one copy runs at a time, so a page never plays twice. */}
+          {!(fullscreen && previewKind !== "mermaid") && (
+            <CodePreview kind={previewKind} code={code} onError={onPreviewError} />
+          )}
+        </div>
+      ) : (
+        <CodeBlockContent>
+          {lines.map((line, index) => (
+            <CodeBlockLine key={index}>{line}</CodeBlockLine>
+          ))}
+        </CodeBlockContent>
+      )}
+      {previewing && (
+        <Dialog open={fullscreen} onOpenChange={setFullscreen}>
+          <DialogContent className="flex h-[92dvh] flex-col sm:max-w-[94vw]">
+            <DialogHeader>
+              <DialogTitle>{t("codeBlock.preview")}</DialogTitle>
+            </DialogHeader>
+            <div className="min-h-0 flex-1 overflow-hidden rounded-lg border">
+              <CodePreview kind={previewKind} code={code} onError={onPreviewError} />
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
     </CodeBlock>
   );
 };

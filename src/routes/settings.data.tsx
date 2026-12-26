@@ -23,13 +23,13 @@ import {
   exportConversationHistoryJson,
   importConversationHistory,
   MAX_BACKUP_IMPORT_BYTES,
-  triggerBackupDownload,
 } from "@/lib/conversation-backup";
 import {
   clearAllConversations,
   getStorageStats,
   type LocalStorageStats,
 } from "@/lib/conversation-store";
+import { downloadTextFile } from "@/lib/download";
 import { useI18n } from "@/hooks/use-i18n";
 
 export const Route = createFileRoute("/settings/data")({ component: DataSettings });
@@ -64,7 +64,7 @@ function DataSettings() {
     try {
       const json = await exportConversationHistoryJson({ includeImages });
       const dateTag = new Date().toISOString().slice(0, 10);
-      await triggerBackupDownload(json, `cloudflare-ai-conversations-${dateTag}.json`);
+      downloadTextFile(json, `cloudflare-ai-conversations-${dateTag}.json`, "application/json");
       if (exceedsBackupImportLimit(json)) {
         toast.add({
           title: t("settings.data.exportTooLarge"),

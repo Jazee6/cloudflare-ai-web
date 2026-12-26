@@ -51,7 +51,11 @@ export const appendConversationMessage = async (sessionId: string, message: UIMe
   });
 };
 
-const messagesInOrder = (sessionId: string, from: Date | typeof Dexie.minKey = Dexie.minKey) =>
+/** Every stored message of a conversation, or those since a given time, oldest first. */
+export const messagesInOrder = (
+  sessionId: string,
+  from: Date | typeof Dexie.minKey = Dexie.minKey,
+) =>
   db.message
     .where("[sessionId+createdAt]")
     .between([sessionId, from], [sessionId, Dexie.maxKey])
