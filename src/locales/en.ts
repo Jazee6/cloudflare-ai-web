@@ -226,7 +226,6 @@ export const en = {
   "settings.general.light": "Light",
   "settings.general.dark": "Dark",
   "settings.general.language": "Language",
-  "settings.general.saved": "Settings saved.",
   "settings.general.instructionsTooLong": "Instructions must be at most {max} characters.",
   "settings.general.customInstructions": "Custom Instructions",
   "settings.general.customInstructionsPlaceholder":

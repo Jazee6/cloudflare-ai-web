@@ -1,9 +1,7 @@
-import { useForm } from "@tanstack/react-form";
 import { createFileRoute } from "@tanstack/react-router";
 import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
-import * as v from "valibot";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useSettings } from "@/components/settings-provider";
-import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldGroup, FieldLabel, FieldSeparator } from "@/components/ui/field";
 import {
   Select,
@@ -17,10 +15,8 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { toast } from "@/components/ui/toast";
 import { useTheme } from "@/hooks/use-theme";
 import {
-  type AppSettings,
   MAX_CONTEXT_MESSAGE_LIMIT,
   MAX_CUSTOM_INSTRUCTIONS_LENGTH,
   MIN_CONTEXT_MESSAGE_LIMIT,
@@ -32,21 +28,6 @@ import { type LanguagePreference, LOCALES, parseLanguagePreference } from "@/lib
 import type { MessageKey } from "@/locales/en";
 
 export const Route = createFileRoute("/settings/")({ component: GeneralSettings });
-
-const chatSettingsSchema = v.object({
-  customInstructions: v.pipe(
-    v.string(),
-    v.maxLength(MAX_CUSTOM_INSTRUCTIONS_LENGTH, "settings.general.instructionsTooLong"),
-  ),
-  skipGatewayCache: v.boolean(),
-  webFetchPolicy: v.picklist(["auto", "zero-quota"]),
-  contextMessageLimit: v.pipe(
-    v.number(),
-    v.integer(),
-    v.minValue(MIN_CONTEXT_MESSAGE_LIMIT),
-    v.maxValue(MAX_CONTEXT_MESSAGE_LIMIT),
-  ),
-});
 
 const WEB_FETCH_POLICY_KEYS = {
   auto: "settings.general.webFetchAuto",
@@ -62,7 +43,7 @@ function GeneralSettings() {
   const { t } = useI18n();
   const { theme, setTheme } = useTheme();
   const { preference: language, setPreference: setLanguage } = useLanguagePreference();
-  const { settings, ready } = useSettings();
+  const { ready } = useSettings();
 
   return (
     <FieldGroup className="gap-5">
@@ -119,9 +100,9 @@ function GeneralSettings() {
 
       <FieldSeparator />
 
-      {/* The form starts from stored settings, so it waits for them to load. */}
+      {/* The instructions draft starts from stored settings, so it waits for them to load. */}
       {ready ? (
-        <ChatSettingsForm settings={settings} />
+        <ChatSettings />
       ) : (
         <div className="flex flex-col gap-5">
           <Skeleton className="h-28 rounded-lg" />
@@ -133,152 +114,114 @@ function GeneralSettings() {
   );
 }
 
-function ChatSettingsForm({ settings }: { settings: AppSettings }) {
-  const { t, tText } = useI18n();
-  const { updateSettings } = useSettings();
-  const form = useForm({
-    defaultValues: {
-      customInstructions: settings.customInstructions,
-      skipGatewayCache: settings.skipGatewayCache,
-      webFetchPolicy: settings.webFetchPolicy,
-      contextMessageLimit: settings.contextMessageLimit,
-    },
-    validators: { onSubmit: chatSettingsSchema },
-    onSubmit: async ({ value }) => {
-      updateSettings({
-        customInstructions: value.customInstructions.trim(),
-        skipGatewayCache: value.skipGatewayCache,
-        webFetchPolicy: value.webFetchPolicy,
-        contextMessageLimit: value.contextMessageLimit,
-      });
-      toast.add({ title: t("settings.general.saved"), type: "success" });
-    },
-  });
+/** Saved on blur, and on leaving the page, which does not blur the field first. */
+function CustomInstructions() {
+  const { t } = useI18n();
+  const { settings, updateSettings } = useSettings();
+  const [draft, setDraft] = useState(settings.customInstructions);
+  const [invalid, setInvalid] = useState(false);
+
+  const save = () => {
+    const customInstructions = draft.trim();
+    const tooLong = customInstructions.length > MAX_CUSTOM_INSTRUCTIONS_LENGTH;
+    setInvalid(tooLong);
+    if (!tooLong && customInstructions !== settings.customInstructions) {
+      updateSettings({ customInstructions });
+    }
+  };
+
+  const saveOnLeave = useEffectEvent(save);
+  useEffect(() => () => saveOnLeave(), []);
 
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        void form.handleSubmit();
-      }}
-    >
-      <FieldGroup className="gap-5">
-        <form.Field name="customInstructions">
-          {(field) => {
-            const firstError = field.state.meta.errors[0];
-            const rawError =
-              typeof firstError === "string"
-                ? firstError
-                : (firstError as { message?: string } | undefined)?.message;
-            const errorMessage = rawError
-              ? tText(rawError).replace("{max}", String(MAX_CUSTOM_INSTRUCTIONS_LENGTH))
-              : undefined;
-            return (
-              <Field data-invalid={errorMessage ? "true" : undefined}>
-                <div className="flex items-center justify-between gap-2">
-                  <FieldLabel htmlFor="settings-custom-instructions">
-                    {t("settings.general.customInstructions")}
-                  </FieldLabel>
-                  <span className="text-xs text-muted-foreground tabular-nums">
-                    {field.state.value.length}/{MAX_CUSTOM_INSTRUCTIONS_LENGTH}
-                  </span>
-                </div>
-                <Textarea
-                  id="settings-custom-instructions"
-                  rows={4}
-                  placeholder={t("settings.general.customInstructionsPlaceholder")}
-                  value={field.state.value}
-                  onBlur={field.handleBlur}
-                  onChange={(event) => field.handleChange(event.target.value)}
-                  aria-invalid={Boolean(errorMessage)}
-                />
-                {errorMessage && <FieldError>{errorMessage}</FieldError>}
-              </Field>
-            );
+    <Field data-invalid={invalid ? "true" : undefined}>
+      <div className="flex items-center justify-between gap-2">
+        <FieldLabel htmlFor="settings-custom-instructions">
+          {t("settings.general.customInstructions")}
+        </FieldLabel>
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {draft.length}/{MAX_CUSTOM_INSTRUCTIONS_LENGTH}
+        </span>
+      </div>
+      <Textarea
+        id="settings-custom-instructions"
+        rows={4}
+        placeholder={t("settings.general.customInstructionsPlaceholder")}
+        value={draft}
+        onBlur={save}
+        onChange={(event) => setDraft(event.target.value)}
+        aria-invalid={invalid}
+      />
+      {invalid && (
+        <FieldError>
+          {t("settings.general.instructionsTooLong", { max: MAX_CUSTOM_INSTRUCTIONS_LENGTH })}
+        </FieldError>
+      )}
+    </Field>
+  );
+}
+
+function ChatSettings() {
+  const { t } = useI18n();
+  const { settings, updateSettings } = useSettings();
+
+  return (
+    <>
+      <CustomInstructions />
+
+      <Field>
+        <div className="flex items-center justify-between gap-2">
+          <FieldLabel>{t("settings.general.contextMessages")}</FieldLabel>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {settings.contextMessageLimit}
+          </span>
+        </div>
+        <Slider
+          min={MIN_CONTEXT_MESSAGE_LIMIT}
+          max={MAX_CONTEXT_MESSAGE_LIMIT}
+          step={1}
+          value={[settings.contextMessageLimit]}
+          onValueChange={(value) => {
+            const next = Array.isArray(value) ? value[0] : value;
+            if (typeof next === "number") {
+              updateSettings({ contextMessageLimit: next });
+            }
           }}
-        </form.Field>
+        />
+      </Field>
 
-        <form.Field name="contextMessageLimit">
-          {(field) => (
-            <Field>
-              <div className="flex items-center justify-between gap-2">
-                <FieldLabel>{t("settings.general.contextMessages")}</FieldLabel>
-                <span className="text-xs text-muted-foreground tabular-nums">
-                  {field.state.value}
-                </span>
-              </div>
-              <Slider
-                min={MIN_CONTEXT_MESSAGE_LIMIT}
-                max={MAX_CONTEXT_MESSAGE_LIMIT}
-                step={1}
-                value={[field.state.value]}
-                onValueChange={(value) => {
-                  const next = Array.isArray(value) ? value[0] : value;
-                  if (typeof next === "number") {
-                    field.handleChange(next);
-                  }
-                }}
-              />
-            </Field>
-          )}
-        </form.Field>
+      <Field orientation="horizontal" className="justify-between">
+        <FieldLabel htmlFor="settings-skip-cache">{t("settings.general.skipCache")}</FieldLabel>
+        <Switch
+          id="settings-skip-cache"
+          checked={settings.skipGatewayCache}
+          onCheckedChange={(skipGatewayCache) => updateSettings({ skipGatewayCache })}
+        />
+      </Field>
 
-        <form.Field name="skipGatewayCache">
-          {(field) => (
-            <Field orientation="horizontal" className="justify-between">
-              <FieldLabel htmlFor="settings-skip-cache">
-                {t("settings.general.skipCache")}
-              </FieldLabel>
-              <Switch
-                id="settings-skip-cache"
-                checked={field.state.value}
-                onCheckedChange={field.handleChange}
-              />
-            </Field>
-          )}
-        </form.Field>
-
-        <form.Field name="webFetchPolicy">
-          {(field) => (
-            <Field>
-              <FieldLabel>{t("settings.general.webFetch")}</FieldLabel>
-              <Select
-                items={{
-                  auto: t(WEB_FETCH_POLICY_KEYS.auto),
-                  "zero-quota": t(WEB_FETCH_POLICY_KEYS["zero-quota"]),
-                }}
-                value={field.state.value}
-                onValueChange={(value) => {
-                  if (value === "auto" || value === "zero-quota") {
-                    field.handleChange(value);
-                  }
-                }}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="auto">{t(WEB_FETCH_POLICY_KEYS.auto)}</SelectItem>
-                  <SelectItem value="zero-quota">
-                    {t(WEB_FETCH_POLICY_KEYS["zero-quota"])}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
-          )}
-        </form.Field>
-
-        <form.Subscribe selector={(state) => state.isSubmitting}>
-          {(isSubmitting) => (
-            <div className="flex justify-end">
-              <Button type="submit" disabled={isSubmitting}>
-                {t("common.save")}
-              </Button>
-            </div>
-          )}
-        </form.Subscribe>
-      </FieldGroup>
-    </form>
+      <Field>
+        <FieldLabel>{t("settings.general.webFetch")}</FieldLabel>
+        <Select
+          items={{
+            auto: t(WEB_FETCH_POLICY_KEYS.auto),
+            "zero-quota": t(WEB_FETCH_POLICY_KEYS["zero-quota"]),
+          }}
+          value={settings.webFetchPolicy}
+          onValueChange={(value) => {
+            if (value === "auto" || value === "zero-quota") {
+              updateSettings({ webFetchPolicy: value });
+            }
+          }}
+        >
+          <SelectTrigger className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="auto">{t(WEB_FETCH_POLICY_KEYS.auto)}</SelectItem>
+            <SelectItem value="zero-quota">{t(WEB_FETCH_POLICY_KEYS["zero-quota"])}</SelectItem>
+          </SelectContent>
+        </Select>
+      </Field>
+    </>
   );
 }

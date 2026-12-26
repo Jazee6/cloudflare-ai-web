@@ -48,6 +48,8 @@ export const formatCost = (cost: number, locale?: string) =>
   new Intl.NumberFormat(locale, {
     style: "currency",
     currency: "USD",
+    // "US$" is too wide for the usage cards on a phone.
+    currencyDisplay: "narrowSymbol",
     minimumFractionDigits: 2,
     maximumFractionDigits: cost > 0 && cost < 1 ? 4 : 2,
   }).format(cost);

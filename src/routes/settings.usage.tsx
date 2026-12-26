@@ -336,7 +336,11 @@ const features = tableFeatures({
   rowSortingFeature,
   sortedRowModel: createSortedRowModel(),
   sortFns: { alphanumeric: sortFn_alphanumeric, basic: sortFn_basic },
-  columnMeta: {} as { numeric?: boolean },
+  columnMeta: {} as {
+    numeric?: boolean;
+    /** Left out on narrow screens; the cards above already show these totals. */
+    wideOnly?: boolean;
+  },
 });
 
 const columnHelper = createColumnHelper<typeof features, ModelUsageRow>();
@@ -366,13 +370,13 @@ function ModelTable({ rows, series }: { rows: ModelUsageRow[]; series: Map<strin
     columnHelper.accessor("inputTokens", {
       header: t("settings.usage.input"),
       sortFn: "basic",
-      meta: { numeric: true },
+      meta: { numeric: true, wideOnly: true },
       cell: (info) => formatTokens(info.getValue(), locale),
     }),
     columnHelper.accessor("outputTokens", {
       header: t("settings.usage.output"),
       sortFn: "basic",
-      meta: { numeric: true },
+      meta: { numeric: true, wideOnly: true },
       cell: (info) => formatTokens(info.getValue(), locale),
     }),
     columnHelper.accessor((row) => row.cost ?? -1, {
@@ -402,13 +406,16 @@ function ModelTable({ rows, series }: { rows: ModelUsageRow[]; series: Map<strin
             <TableRow key={headerGroup.id}>
               {headerGroup.headers.map((header) => {
                 const sorted = header.column.getIsSorted();
-                const numeric = header.column.columnDef.meta?.numeric;
+                const { numeric, wideOnly } = header.column.columnDef.meta ?? {};
                 return (
-                  <TableHead key={header.id} className={cn(numeric && "text-right")}>
+                  <TableHead
+                    key={header.id}
+                    className={cn(numeric && "text-right", wideOnly && "max-sm:hidden")}
+                  >
                     <Button
                       variant="ghost"
                       size="sm"
-                      className={cn("-mx-2", numeric && "flex-row-reverse")}
+                      className={cn("-mx-2.5", numeric && "flex-row-reverse")}
                       onClick={header.column.getToggleSortingHandler()}
                     >
                       <FlexRender header={header} />
@@ -429,6 +436,7 @@ function ModelTable({ rows, series }: { rows: ModelUsageRow[]; series: Map<strin
                   key={cell.id}
                   className={cn(
                     cell.column.columnDef.meta?.numeric ? "text-right tabular-nums" : "max-w-56",
+                    cell.column.columnDef.meta?.wideOnly && "max-sm:hidden",
                   )}
                 >
                   <FlexRender cell={cell} />

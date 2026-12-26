@@ -226,7 +226,6 @@ export const zhCN: Record<MessageKey, string> = {
   "settings.general.light": "浅色",
   "settings.general.dark": "深色",
   "settings.general.language": "语言",
-  "settings.general.saved": "设置已保存。",
   "settings.general.instructionsTooLong": "自定义指令最多 {max} 个字符。",
   "settings.general.customInstructions": "自定义指令",
   "settings.general.customInstructionsPlaceholder": "可选，作为系统提示词应用于新的对话请求……",
