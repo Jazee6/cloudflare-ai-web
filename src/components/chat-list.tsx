@@ -6,7 +6,7 @@ import { Alert, AlertAction, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { MessageScrollerContent, MessageScrollerItem } from "@/components/ui/message-scroller";
 import UserChatItem from "@/components/user-chat-item";
-import type { AppError } from "@/lib/error-codes";
+import { type AppError, appError } from "@/lib/error-codes";
 import { type Failure, getFailure } from "@/lib/failed-response";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/hooks/use-i18n";
@@ -29,11 +29,45 @@ const FailureAlert = ({ error, onRetry }: { error: Failure; onRetry?: () => void
   );
 };
 
+/** Why the latest prompt has no response: an error, a Stop, or neither when the page was interrupted. */
+export interface UnansweredPrompt {
+  error: AppError | null;
+  stopped: boolean;
+}
+
+const UnansweredNotice = ({
+  unanswered: { error, stopped },
+  onRetry,
+}: {
+  unanswered: UnansweredPrompt;
+  onRetry?: () => void;
+}) => {
+  const { t, tError } = useI18n();
+  if (error) {
+    return <FailureAlert error={error} onRetry={onRetry} />;
+  }
+  return (
+    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+      {stopped ? t("chat.stopped") : tError(appError("noResponse"))}
+      {onRetry && (
+        <Button variant="outline" size="xs" onClick={onRetry}>
+          <RefreshCcwIcon />
+          {t("common.retry")}
+        </Button>
+      )}
+    </div>
+  );
+};
+
+/** Whether a response has nothing to show yet; its first chunks only announce it. */
+const isBlank = (message?: UIMessage) =>
+  message?.role !== "assistant" || message.parts.every((part) => part.type === "step-start");
+
 const ChatList = memo(
   ({
     messages,
     status,
-    unansweredError,
+    unanswered,
     onRetry,
     onEditPrompt,
     onFork,
@@ -42,8 +76,8 @@ const ChatList = memo(
   }: {
     messages: UIMessage[];
     status: ChatStatus;
-    /** Why the latest prompt has no response; shown with a Retry until it gets one. */
-    unansweredError?: AppError | null;
+    /** Set while the latest prompt has no response; shown with a Retry until it gets one. */
+    unanswered?: UnansweredPrompt | null;
     /** Retries the latest response; only offered on that response. */
     onRetry?: () => void;
     /** Performs a Prompt Edit; resolves to whether it was accepted. */
@@ -56,6 +90,9 @@ const ChatList = memo(
   }) => {
     const { t } = useI18n();
     const busy = status === "submitted" || status === "streaming";
+    // Only the latest prompt: the scroller would jump to an earlier one that was never scrolled to
+    // whenever a row takes the place of another.
+    const latestPromptId = messages.findLast((message) => message.role === "user")?.id;
 
     return (
       <MessageScrollerContent aria-busy={busy} className={cn("gap-4", className)}>
@@ -67,7 +104,7 @@ const ChatList = memo(
               <MessageScrollerItem
                 key={message.id}
                 messageId={message.id}
-                scrollAnchor
+                scrollAnchor={message.id === latestPromptId}
                 className="ani-slide-top"
               >
                 <UserChatItem
@@ -106,6 +143,7 @@ const ChatList = memo(
               >
                 <AssistantChatItem
                   message={message}
+                  latest={isLastMessage}
                   streaming={busy && isLastMessage}
                   onRetry={isLastMessage && !busy ? onRetry : undefined}
                   onFork={onFork && !busy ? () => onFork(message.id) : undefined}
@@ -118,13 +156,13 @@ const ChatList = memo(
           return null;
         })}
 
-        {unansweredError && (
+        {unanswered && (
           <MessageScrollerItem className="ani-slide-top">
-            <FailureAlert error={unansweredError} onRetry={onRetry} />
+            <UnansweredNotice unanswered={unanswered} onRetry={onRetry} />
           </MessageScrollerItem>
         )}
 
-        {status === "submitted" && (
+        {(status === "submitted" || (status === "streaming" && isBlank(messages.at(-1)))) && (
           <MessageScrollerItem className="ani-slide-top">
             <span className="shimmer text-sm text-muted-foreground">{t("chat.generating")}</span>
           </MessageScrollerItem>

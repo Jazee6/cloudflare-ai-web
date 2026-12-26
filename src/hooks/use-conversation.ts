@@ -90,6 +90,9 @@ export const useConversation = ({
   const [imageStatus, setImageStatus] = useState<ChatStatus>("ready");
   // The latest failure, kept so an unanswered prompt can show why once the toast is gone.
   const [lastError, setLastError] = useState<AppError | null>(null);
+  // Whether the visitor stopped the latest turn, which is not a failure.
+  const [stopped, setStopped] = useState(false);
+  const imageAbortRef = useRef<AbortController | null>(null);
   const sessionIdRef = useRef(sessionId);
   sessionIdRef.current = sessionId;
   const startedPendingRef = useRef(false);
@@ -115,7 +118,7 @@ export const useConversation = ({
     sendMessage,
     status: chatStatus,
     setMessages,
-    stop,
+    stop: stopChat,
     regenerate,
   } = useChat({
     id: sessionId,
@@ -176,7 +179,7 @@ export const useConversation = ({
         };
       },
     }),
-    onFinish: ({ message, messages, isError }) => {
+    onFinish: ({ message, messages, isAbort, isError }) => {
       // An aborted request that produced nothing reports an assistant message that was
       // never added to the list; only persist responses the user actually saw.
       const isVisible = messages.some((candidate) => candidate.id === message.id);
@@ -201,15 +204,19 @@ export const useConversation = ({
         keepFailure(detail, { replaced: retried, partialId: message.id });
         return;
       }
-      if (isError || !isVisible || message.parts.length === 0) {
-        if (isVisible) {
+      const isEmpty =
+        message.parts.length === 0 ||
+        (isAbort && message.parts.every((part) => part.type === "step-start"));
+      if (isError || !isVisible || isEmpty) {
+        if (isVisible && !isAbort) {
           unsavedIdRef.current = message.id;
         }
-        if (retried) {
-          // The Retry failed, so the stored response still stands; show it again.
+        if (retried || (isVisible && isAbort)) {
+          // A Retry that failed or was stopped leaves the stored response standing, so show it
+          // again. A first response stopped before any text leaves its prompt unanswered.
           setMessages((current) => [
             ...current.filter((candidate) => candidate.id !== message.id),
-            retried,
+            ...(retried ? [retried] : []),
           ]);
         }
         return;
@@ -324,13 +331,22 @@ export const useConversation = ({
     }
 
     setImageStatus("submitted");
+    const controller = new AbortController();
+    imageAbortRef.current = controller;
     const result = await requestImage({
       prompt: text,
       model,
       params: retry ? resolveImageSeed(model, metadata.params, "retry") : metadata.params,
       referenceImages: getImageBlobs(prompt, "data-reference-images"),
       skipCache: retry || settingsRef.current.skipGatewayCache,
+      signal: controller.signal,
     });
+    if (controller.signal.aborted) {
+      if (isCurrent()) {
+        setImageStatus("ready");
+      }
+      return;
+    }
     if (!result.ok) {
       if (!isCurrent()) {
         return;
@@ -367,10 +383,25 @@ export const useConversation = ({
     }
   };
 
+  /** Performs a Stop on the running turn. */
+  const stop = () => {
+    setStopped(true);
+    if (activeTurn === "image") {
+      imageAbortRef.current?.abort();
+    } else {
+      void stopChat();
+    }
+  };
+
+  const clearOutcome = () => {
+    setLastError(null);
+    setStopped(false);
+  };
+
   /** Retries the latest response, replacing it in Conversation History only if it was saved. */
   const retry = () => {
     stopGlobalSpeech();
-    setLastError(null);
+    clearOutcome();
     const latest = messages.at(-1);
     const latestPrompt = messages.findLast((message) => message.role === "user");
     if (latestPrompt && isImageTurn(latestPrompt)) {
@@ -454,7 +485,7 @@ export const useConversation = ({
 
     stopGlobalSpeech();
     resetAuthRetry();
-    setLastError(null);
+    clearOutcome();
     try {
       await replaceLatestPrompt(sessionId, prompt);
     } catch {
@@ -485,6 +516,7 @@ export const useConversation = ({
     setActiveTurn("chat");
     setImageStatus("ready");
     setLastError(null);
+    setStopped(false);
     startedPendingRef.current = false;
 
     loadConversationHistory(sessionId)
@@ -550,7 +582,7 @@ export const useConversation = ({
   ) => {
     stopGlobalSpeech();
     resetAuthRetry();
-    setLastError(null);
+    clearOutcome();
     const message = createUserMessage(text, files, attachments);
     try {
       await appendConversationMessage(sessionId, message);
@@ -567,7 +599,7 @@ export const useConversation = ({
   const sendImagePrompt = async (prompt: UIMessage) => {
     stopGlobalSpeech();
     resetAuthRetry();
-    setLastError(null);
+    clearOutcome();
     try {
       await appendConversationMessage(sessionId, prompt);
     } catch {
@@ -580,8 +612,8 @@ export const useConversation = ({
   };
 
   const status = activeTurn === "image" ? imageStatus : chatStatus;
-  // A prompt left without a response, after a failure or an interrupted page, offers a Retry.
-  const unanswered =
+  // A prompt left without a response, after a failure, a Stop or an interrupted page, offers a Retry.
+  const isUnanswered =
     historyLoaded &&
     !hasPendingUserMessage &&
     messages.at(-1)?.role === "user" &&
@@ -591,7 +623,7 @@ export const useConversation = ({
   return {
     messages,
     status,
-    unansweredError: unanswered ? (lastError ?? appError("noResponse")) : null,
+    unanswered: isUnanswered ? { error: lastError, stopped } : null,
     send,
     sendImagePrompt,
     stop,

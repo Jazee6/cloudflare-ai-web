@@ -78,6 +78,7 @@ export const en = {
   "chatInput.selectKnowledgeBase": "Select Knowledge Base",
   "chatInput.knowledgeBaseShort": "KB",
   "chatInput.attachContext": "Attach context",
+  "chatInput.tools": "Attachments and tools",
   "chatInput.uploadImage": "Upload image",
   "chatInput.uploadDocument": "Upload document",
   "chatInput.attachUrl": "Attach webpage URL",
@@ -88,6 +89,7 @@ export const en = {
   "chatInput.image": "image",
 
   "chat.generating": "Generating...",
+  "chat.stopped": "Stopped",
   "chat.saveResponseFailed": "Unable to save the response to chat history.",
   "chat.saveImageFailed": "Unable to save the generated image.",
   "chat.loadHistoryFailed": "Unable to load chat history.",

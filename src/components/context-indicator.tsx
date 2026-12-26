@@ -66,9 +66,14 @@ const ContextIndicator = ({
           />
         }
       >
-        {percent === undefined
-          ? t("context.messagesShort", { included, total: messages.length })
-          : t("context.percentShort", { percent })}
+        <span className="max-md:hidden">
+          {percent === undefined
+            ? t("context.messagesShort", { included, total: messages.length })
+            : t("context.percentShort", { percent })}
+        </span>
+        <span className="md:hidden">
+          {percent === undefined ? `${included}/${messages.length}` : `${percent}%`}
+        </span>
       </HoverCardTrigger>
       <HoverCardContent className="flex w-64 flex-col gap-3">
         {usage && percent !== undefined && (

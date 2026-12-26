@@ -29,7 +29,7 @@ function Page() {
   const {
     messages,
     status,
-    unansweredError,
+    unanswered,
     send,
     sendImagePrompt,
     stop,
@@ -66,7 +66,7 @@ function Page() {
       <ChatList
         status={status}
         messages={messages}
-        unansweredError={unansweredError}
+        unanswered={unanswered}
         onRetry={retry}
         onEditPrompt={editPrompt}
         onFork={(messageId) => void fork(messageId)}

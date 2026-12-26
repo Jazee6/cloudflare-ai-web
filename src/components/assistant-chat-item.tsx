@@ -37,6 +37,7 @@ import type { StoredImagesData } from "@/lib/db";
 import { getImageEntryMetadata } from "@/lib/image-models";
 import { getImageBlobs } from "@/lib/image-turn";
 import { getResponseMetadata } from "@/lib/response-metadata";
+import { cn } from "@/lib/utils";
 import { useI18n } from "@/hooks/use-i18n";
 
 /** Starts as a plain line and opens while the model thinks; the reader's own toggle wins. */
@@ -121,12 +122,15 @@ const groupParts = (parts: UIMessage["parts"]) => {
 
 const AssistantChatItem = ({
   message,
+  latest,
   streaming,
   onRetry,
   onFork,
   onUseAsReference,
 }: {
   message: UIMessage;
+  /** Earlier responses show their actions only on hover or focus. */
+  latest: boolean;
   /** Only the live response streams; a stopped one keeps its parts' "streaming" state. */
   streaming: boolean;
   onRetry?: () => void;
@@ -279,7 +283,15 @@ const AssistantChatItem = ({
         )}
 
         {showFooter && (
-          <MessageFooter className="px-0">
+          <MessageFooter
+            className={cn(
+              "px-0",
+              !latest &&
+                !isSpeaking &&
+                !gatewayDlpAction &&
+                "opacity-0 transition-opacity group-focus-within/message:opacity-100 group-hover/message:opacity-100 pointer-coarse:opacity-100",
+            )}
+          >
             {text && <CopyAction text={text} />}
             {text && ttsSupported && (
               <ActionButton

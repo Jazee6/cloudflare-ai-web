@@ -80,6 +80,7 @@ export const zhCN: Record<MessageKey, string> = {
   "chatInput.selectKnowledgeBase": "选择知识库",
   "chatInput.knowledgeBaseShort": "知识库",
   "chatInput.attachContext": "附加 Context",
+  "chatInput.tools": "附件和工具",
   "chatInput.uploadImage": "上传图片",
   "chatInput.uploadDocument": "上传文档",
   "chatInput.attachUrl": "附加网页链接",
@@ -90,6 +91,7 @@ export const zhCN: Record<MessageKey, string> = {
   "chatInput.image": "图片",
 
   "chat.generating": "生成中……",
+  "chat.stopped": "已停止",
   "chat.saveResponseFailed": "无法将回复保存到对话记录。",
   "chat.saveImageFailed": "无法保存生成的图片。",
   "chat.loadHistoryFailed": "无法加载对话记录。",

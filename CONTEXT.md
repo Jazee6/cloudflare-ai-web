@@ -104,6 +104,10 @@ _Avoid_: Billing history, usage log, stats
 Producing a new response for the latest prompt that replaces the latest response in its Conversation History once the new response succeeds. Earlier responses cannot be retried.
 _Avoid_: Regenerate, rerun, redo
 
+**Stop**:
+A visitor's choice to end an inference request before it finishes. Whatever text had arrived is kept as the response; when nothing had arrived, including for image generation, the prompt stays in its Conversation History without a response and can be retried. It is never a Failed Response, and the provider may still charge for the request.
+_Avoid_: Cancel, abort, interrupt
+
 **Prompt Edit**:
 Rewording a prompt that was already sent and requesting a new response to it. Editing the latest prompt replaces it within its Conversation History; editing an earlier one leaves that Conversation History untouched and creates a Fork.
 _Avoid_: Resend, message revision, prompt version

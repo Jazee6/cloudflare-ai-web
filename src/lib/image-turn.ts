@@ -116,12 +116,14 @@ export const requestImage = async ({
   params,
   referenceImages,
   skipCache,
+  signal,
 }: {
   prompt: string;
   model: Model;
   params: ImageGenerationParams;
   referenceImages: Blob[];
   skipCache: boolean;
+  signal?: AbortSignal;
 }): Promise<ImageRequestResult> => {
   const requestParams = adaptImageParamsForModel(model, params);
   const references = referenceImages.slice(0, getImageModelProfile(model).maxReferenceImages);
@@ -150,7 +152,7 @@ export const requestImage = async ({
       for (const [index, blob] of references.entries()) {
         form.append("referenceImages", blob, `reference-${index}.${getBlobExtension(blob)}`);
       }
-      response = await fetch("/api/image", { method: "POST", body: form });
+      response = await fetch("/api/image", { method: "POST", body: form, signal });
     } else {
       response = await fetch("/api/image", {
         method: "POST",
@@ -162,6 +164,7 @@ export const requestImage = async ({
           skipCache,
           ...(personal ? { personal } : {}),
         }),
+        signal,
       });
     }
   } catch {
@@ -176,5 +179,9 @@ export const requestImage = async ({
       error: body.trim() ? parseAppError(body) : appError("imageGenerationFailed"),
     };
   }
-  return { ok: true, image: await response.blob(), params: requestParams };
+  try {
+    return { ok: true, image: await response.blob(), params: requestParams };
+  } catch {
+    return { ok: false, unauthorized: false, error: appError("networkError") };
+  }
 };

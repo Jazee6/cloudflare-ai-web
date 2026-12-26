@@ -10,6 +10,7 @@ import {
   Mic,
   MicOff,
   Paperclip,
+  Plus,
   RefreshCw,
   Square,
 } from "lucide-react";
@@ -27,10 +28,14 @@ import {
 import ModelSelect from "@/components/model-select";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Field } from "@/components/ui/field";
@@ -47,6 +52,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { UrlAttachmentDialog } from "@/components/url-attachment-dialog";
 import type { ImageTurn } from "@/hooks/use-image-turn";
 import { useKnowledgeBases } from "@/hooks/use-knowledge-bases";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
 import {
   type ContextAttachmentData,
@@ -99,6 +105,8 @@ const ChatInput = ({
   addon?: ReactNode;
 }) => {
   const { locale, t, tError } = useI18n();
+  const isMobile = useIsMobile();
+  const busy = status === "submitted" || status === "streaming";
   const { preferences, ready: preferencesReady, setPreference } = useModelPreferences();
   const {
     capabilities,
@@ -150,7 +158,7 @@ const ChatInput = ({
       onSubmit: formSchema,
     },
     onSubmit: async ({ value }) => {
-      if (models.length === 0 || uploadingDocument || !selectedModel) {
+      if (busy || models.length === 0 || uploadingDocument || !selectedModel) {
         return;
       }
 
@@ -275,14 +283,15 @@ const ChatInput = ({
     }
   }, [imageMode]);
 
-  const onSendClick = () => {
-    switch (status) {
-      case "streaming":
-        onStop?.();
-        break;
-      case "error":
-        onRetry?.();
-        break;
+  const onSendClick = (event: React.MouseEvent) => {
+    if (status !== "ready") {
+      // Handling the click turns this into the submit button, which would also send the draft.
+      event.preventDefault();
+    }
+    if (busy) {
+      onStop?.();
+    } else if (status === "error") {
+      onRetry?.();
     }
   };
 
@@ -450,6 +459,26 @@ const ChatInput = ({
     fileInput.click();
   };
 
+  const onAttachUrl = () => {
+    if (attachmentsRef.current.length >= MAX_CONTEXT_ATTACHMENTS_PER_MESSAGE) {
+      toast.add({
+        title: t("chatInput.tooManyContextItems", { max: MAX_CONTEXT_ATTACHMENTS_PER_MESSAGE }),
+        type: "warning",
+      });
+      return;
+    }
+    setUrlDialogOpen(true);
+  };
+
+  const unlockKnowledgeBases = async () => {
+    const ok = await reloadKnowledgeBases();
+    if (!ok) {
+      onUnauthorized?.(() => {
+        void reloadKnowledgeBases();
+      });
+    }
+  };
+
   const onPaste = async (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const clipboardItems = event.clipboardData.items;
     const imageFiles: File[] = [];
@@ -502,7 +531,178 @@ const ChatInput = ({
   const supportsWebFetch = enableContextAttachments && capabilities.webFetch;
   const showAttachControl = supportsImage || supportsDocument || supportsWebFetch;
   const referenceImages = supportsReferenceImages ? imageTurn.referenceImages : [];
+  const supportsSearch = !imageMode && Boolean(selectedModel?.input?.includes("search"));
+  const knowledgeBasesLocked = kbFeatureEnabled && kbNeedsAuth;
+  const hasKnowledgeBases = kbFeatureEnabled && !kbNeedsAuth && kbInstances.length > 0;
   const hasTopAddon = files.length > 0 || attachments.length > 0 || referenceImages.length > 0;
+
+  const attachItems = (
+    <>
+      {supportsImage && (
+        <DropdownMenuItem onClick={onAddImages}>
+          <ImagePlus />
+          {t("chatInput.uploadImage")}
+        </DropdownMenuItem>
+      )}
+      {supportsDocument && (
+        <DropdownMenuItem onClick={onAddDocuments}>
+          <FileText />
+          {t("chatInput.uploadDocument")}
+        </DropdownMenuItem>
+      )}
+      {supportsWebFetch && (
+        <DropdownMenuItem onClick={onAttachUrl}>
+          <Globe />
+          {t("chatInput.attachUrl")}
+        </DropdownMenuItem>
+      )}
+    </>
+  );
+
+  const knowledgeBaseItems = (
+    <DropdownMenuRadioGroup
+      value={selectedKb?.id ?? ""}
+      onValueChange={(value) =>
+        setPreference("knowledgeBase", typeof value === "string" && value ? value : undefined)
+      }
+    >
+      <DropdownMenuRadioItem value="">{t("common.none")}</DropdownMenuRadioItem>
+      {kbInstances.map((instance) => (
+        <DropdownMenuRadioItem key={instance.id} value={instance.id}>
+          {instance.name}
+        </DropdownMenuRadioItem>
+      ))}
+    </DropdownMenuRadioGroup>
+  );
+
+  const knowledgeBaseMenu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <InputGroupButton
+            size={isMobile ? "icon-sm" : "sm"}
+            variant={selectedKb ? "secondary" : "ghost"}
+            aria-label={t("chatInput.selectKnowledgeBase")}
+          />
+        }
+      >
+        <Database />
+        {!isMobile && (
+          <span className="max-w-28 truncate">
+            {selectedKb ? selectedKb.name : t("chatInput.knowledgeBaseShort")}
+          </span>
+        )}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" side="top">
+        {knowledgeBaseItems}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  /** Every tool in one menu; what is turned on also shows as an icon beside it. */
+  const mobileTools = (
+    <>
+      {(showAttachControl || supportsSearch || knowledgeBasesLocked || hasKnowledgeBases) && (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <InputGroupButton
+                size="icon-sm"
+                aria-label={t("chatInput.tools")}
+                disabled={uploadingDocument}
+              />
+            }
+          >
+            {uploadingDocument ? <Spinner /> : <Plus />}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" side="top" className="w-auto min-w-48">
+            {attachItems}
+            {showAttachControl && (supportsSearch || knowledgeBasesLocked || hasKnowledgeBases) && (
+              <DropdownMenuSeparator />
+            )}
+            {supportsSearch && (
+              <DropdownMenuCheckboxItem
+                checked={searchEnabled}
+                onCheckedChange={(checked) => setPreference("searchEnabled", checked)}
+              >
+                <Earth />
+                {t("chatInput.search")}
+              </DropdownMenuCheckboxItem>
+            )}
+            {knowledgeBasesLocked && (
+              <DropdownMenuItem onClick={() => void unlockKnowledgeBases()}>
+                <Database />
+                {t("chatInput.knowledgeBase")}
+              </DropdownMenuItem>
+            )}
+            {hasKnowledgeBases && (
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>{t("chatInput.knowledgeBase")}</DropdownMenuLabel>
+                {knowledgeBaseItems}
+              </DropdownMenuGroup>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      {supportsSearch && searchEnabled && (
+        <InputGroupButton
+          size="icon-sm"
+          variant="secondary"
+          aria-label={t("chatInput.toggleSearch")}
+          aria-pressed
+          onClick={() => setPreference("searchEnabled", false)}
+        >
+          <Earth />
+        </InputGroupButton>
+      )}
+      {hasKnowledgeBases && selectedKb && knowledgeBaseMenu}
+    </>
+  );
+
+  const desktopTools = (
+    <>
+      {supportsSearch && (
+        <Toggle
+          variant="primary"
+          aria-label={t("chatInput.toggleSearch")}
+          pressed={searchEnabled}
+          onPressedChange={(pressed) => setPreference("searchEnabled", pressed)}
+        >
+          <Earth />
+          {t("chatInput.search")}
+        </Toggle>
+      )}
+      {knowledgeBasesLocked && (
+        <InputGroupButton
+          size="sm"
+          aria-label={t("chatInput.knowledgeBase")}
+          onClick={() => void unlockKnowledgeBases()}
+        >
+          <Database />
+          {t("chatInput.knowledgeBaseShort")}
+        </InputGroupButton>
+      )}
+      {hasKnowledgeBases && knowledgeBaseMenu}
+      {showAttachControl && (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <InputGroupButton
+                size="icon-sm"
+                aria-label={t("chatInput.attachContext")}
+                disabled={uploadingDocument}
+              />
+            }
+          >
+            {uploadingDocument ? <Spinner /> : <Paperclip />}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" side="top" className="w-auto">
+            {attachItems}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </>
+  );
 
   return (
     <form
@@ -517,7 +717,7 @@ const ChatInput = ({
         {(field) => (
           <Field>
             {/* The empty input disables only the send button, so the group keeps its normal look. */}
-            <InputGroup className="rounded-md border-3 border-border transition-all focus-within:border-primary has-disabled:bg-transparent has-disabled:opacity-100 has-[[data-slot=input-group-control]:focus-visible]:border-primary has-[[data-slot=input-group-control]:focus-visible]:ring-0 dark:has-disabled:bg-input/30">
+            <InputGroup className="rounded-2xl shadow-sm transition-[border-color,box-shadow] focus-within:shadow-md has-disabled:bg-transparent has-disabled:opacity-100 has-[[data-slot=input-group-control]:focus-visible]:ring-0 dark:has-disabled:bg-input/30">
               {hasTopAddon && (
                 <InputGroupAddon align="block-start" className="flex-wrap gap-2">
                   {referenceImages.map((reference) => (
@@ -616,122 +816,7 @@ const ChatInput = ({
                   </Tooltip>
                 )}
 
-                {!imageMode && selectedModel?.input?.includes("search") && (
-                  <Toggle
-                    variant="primary"
-                    aria-label={t("chatInput.toggleSearch")}
-                    pressed={searchEnabled}
-                    onPressedChange={(pressed) => setPreference("searchEnabled", pressed)}
-                  >
-                    <Earth />
-                    {t("chatInput.search")}
-                  </Toggle>
-                )}
-
-                {kbFeatureEnabled &&
-                  (kbNeedsAuth ? (
-                    <InputGroupButton
-                      size="sm"
-                      aria-label={t("chatInput.knowledgeBase")}
-                      onClick={async () => {
-                        const ok = await reloadKnowledgeBases();
-                        if (!ok) {
-                          onUnauthorized?.(() => {
-                            void reloadKnowledgeBases();
-                          });
-                        }
-                      }}
-                    >
-                      <Database />
-                      <span className="hidden sm:inline">{t("chatInput.knowledgeBaseShort")}</span>
-                    </InputGroupButton>
-                  ) : kbInstances.length > 0 ? (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={
-                          <InputGroupButton
-                            size="sm"
-                            variant={selectedKb ? "secondary" : "ghost"}
-                            aria-label={t("chatInput.selectKnowledgeBase")}
-                          />
-                        }
-                      >
-                        <Database />
-                        <span className="hidden max-w-28 truncate sm:inline">
-                          {selectedKb ? selectedKb.name : t("chatInput.knowledgeBaseShort")}
-                        </span>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start" side="top">
-                        <DropdownMenuRadioGroup
-                          value={selectedKb?.id ?? ""}
-                          onValueChange={(value) =>
-                            setPreference(
-                              "knowledgeBase",
-                              typeof value === "string" && value ? value : undefined,
-                            )
-                          }
-                        >
-                          <DropdownMenuRadioItem value="">{t("common.none")}</DropdownMenuRadioItem>
-                          {kbInstances.map((instance) => (
-                            <DropdownMenuRadioItem key={instance.id} value={instance.id}>
-                              {instance.name}
-                            </DropdownMenuRadioItem>
-                          ))}
-                        </DropdownMenuRadioGroup>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  ) : null)}
-
-                {showAttachControl && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      render={
-                        <InputGroupButton
-                          size="icon-sm"
-                          aria-label={t("chatInput.attachContext")}
-                          disabled={uploadingDocument}
-                        />
-                      }
-                    >
-                      {uploadingDocument ? <Spinner /> : <Paperclip />}
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start" side="top" className="w-auto">
-                      {supportsImage && (
-                        <DropdownMenuItem onClick={onAddImages}>
-                          <ImagePlus />
-                          {t("chatInput.uploadImage")}
-                        </DropdownMenuItem>
-                      )}
-                      {supportsDocument && (
-                        <DropdownMenuItem onClick={onAddDocuments}>
-                          <FileText />
-                          {t("chatInput.uploadDocument")}
-                        </DropdownMenuItem>
-                      )}
-                      {supportsWebFetch && (
-                        <DropdownMenuItem
-                          onClick={() => {
-                            if (
-                              attachmentsRef.current.length >= MAX_CONTEXT_ATTACHMENTS_PER_MESSAGE
-                            ) {
-                              toast.add({
-                                title: t("chatInput.tooManyContextItems", {
-                                  max: MAX_CONTEXT_ATTACHMENTS_PER_MESSAGE,
-                                }),
-                                type: "warning",
-                              });
-                              return;
-                            }
-                            setUrlDialogOpen(true);
-                          }}
-                        >
-                          <Globe />
-                          {t("chatInput.attachUrl")}
-                        </DropdownMenuItem>
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                )}
+                {isMobile ? mobileTools : desktopTools}
 
                 <div className="ml-auto flex items-center gap-1">
                   {speechSupported && (
@@ -768,24 +853,23 @@ const ChatInput = ({
                     size="icon-sm"
                     variant="default"
                     aria-label={
-                      status === "streaming"
+                      busy
                         ? t("chatInput.stop")
                         : status === "error"
                           ? t("common.retry")
                           : t("chatInput.send")
                     }
                     disabled={
-                      models.length === 0 ||
-                      uploadingDocument ||
-                      status === "submitted" ||
-                      (field.state.value.trim().length === 0 && status === "ready")
+                      !busy &&
+                      (models.length === 0 ||
+                        uploadingDocument ||
+                        (field.state.value.trim().length === 0 && status === "ready"))
                     }
                     type={status === "ready" ? "submit" : "button"}
                     onClick={onSendClick}
                   >
                     {status === "ready" && <ArrowUp />}
-                    {status === "submitted" && <Spinner />}
-                    {status === "streaming" && <Square className="fill-primary-foreground" />}
+                    {busy && <Square className="fill-primary-foreground" />}
                     {status === "error" && <RefreshCw />}
                   </InputGroupButton>
                 </div>
