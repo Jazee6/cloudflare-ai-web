@@ -89,7 +89,7 @@ Parameters: `name`, `input` (`image` / `search`), `reasoning`, `contextWindow`, 
 
 ### APP_ANNOUNCEMENT
 
-A top-right announcement that returns after closing only when its content changes:
+An announcement at the top right of the home page that returns after closing only when its content changes:
 
 ```bash
 APP_ANNOUNCEMENT='{"title":"New feature","description":{"en":"...","zh-CN":"..."},"url":"https://..."}'

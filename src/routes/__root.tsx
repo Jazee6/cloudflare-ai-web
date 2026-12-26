@@ -1,7 +1,6 @@
 import { createRootRoute, HeadContent, Outlet, Scripts, ScriptOnce } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import zoomStyles from "react-medium-image-zoom/dist/styles.css?url";
-import AnnouncementToast from "@/components/announcement-toast";
 import AppSidebar from "@/components/app-sidebar";
 import {
   ModelCatalogProvider,
@@ -28,6 +27,7 @@ import {
   SOURCE_URL,
 } from "@/lib/site";
 import NotFound from "@/components/not-found";
+import RepositoryLink from "@/components/repository-link";
 import SiteSummary from "@/components/site-summary";
 import { useServiceWorker } from "@/hooks/use-service-worker";
 
@@ -113,14 +113,15 @@ function RootLayout() {
         <ModelCatalogProvider>
           <ModelPreferencesProvider>
             <ModelLayoutProvider>
-              <AnnouncementToast />
               <SettingsProvider>
                 <SidebarProvider>
                   <AppSidebar />
 
                   <SidebarInset>
-                    <header className="absolute z-20 flex h-16 items-center px-4">
+                    {/* Floats over each page's own top bar, so only its buttons take clicks. */}
+                    <header className="pointer-events-none absolute inset-x-0 z-20 flex h-16 items-center justify-between px-4 *:pointer-events-auto">
                       <SidebarTrigger className="-ml-1" />
+                      <RepositoryLink />
                     </header>
 
                     <Outlet />

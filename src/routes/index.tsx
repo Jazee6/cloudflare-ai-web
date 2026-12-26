@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import AnnouncementToast from "@/components/announcement-toast";
 import AuthDialog from "@/components/auth-dialog";
 import ChatInput, { type onSendMessageProps } from "@/components/chat-input";
-import Footer from "@/components/footer";
 import { useModelCatalog } from "@/components/model-catalog-provider";
 import { useSelectedModel } from "@/components/model-layout-provider";
 import { TextEffect } from "@/components/ui/text-effect";
@@ -38,21 +38,22 @@ function Home() {
   };
 
   return (
-    <div className="flex flex-col items-center justify-center h-full">
-      <div className="flex flex-col justify-center h-full w-full gap-4 px-4">
-        <div className="font-bold text-2xl mx-auto font-mono">
-          <TextEffect key={t("home.greeting")}>{t("home.greeting")}</TextEffect>
-        </div>
-        <ChatInput
-          models={models}
-          imageTurn={imageTurn}
-          className="mx-auto w-full max-w-3xl [view-transition-name:chat-input]"
-          onSendMessage={onSendMessage}
-          onUnauthorized={handleUnauthorized}
-        />
-      </div>
+    <div className="flex h-full flex-col justify-center gap-6 px-4 pb-[12vh]">
+      <TextEffect
+        key={t("home.greeting")}
+        className="text-center text-2xl font-semibold tracking-tight text-balance"
+      >
+        {t("home.greeting")}
+      </TextEffect>
+      <ChatInput
+        models={models}
+        imageTurn={imageTurn}
+        className="mx-auto w-full max-w-3xl [view-transition-name:chat-input]"
+        onSendMessage={onSendMessage}
+        onUnauthorized={handleUnauthorized}
+      />
 
-      <Footer classname="mt-auto mb-1" />
+      <AnnouncementToast />
       <AuthDialog {...authDialog} />
     </div>
   );

@@ -1,37 +1,16 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import {
-  DownloadIcon,
-  MoreHorizontal,
-  PencilIcon,
-  PinIcon,
-  PinOffIcon,
-  Plus,
-  SearchIcon,
-  SettingsIcon,
-  Trash2Icon,
-} from "lucide-react";
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { MoreHorizontal, Plus, SearchIcon, SettingsIcon } from "lucide-react";
+import { Link, useLocation, useParams } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ConversationMenuItems, useConversationDialogs } from "@/components/conversation-actions";
 import ConversationSearch from "@/components/conversation-search";
 import LoadingIndicator from "@/components/loading-indicator";
-import { NameDialog } from "@/components/name-dialog";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -47,21 +26,10 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { toast } from "@/components/ui/toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useDialogState } from "@/hooks/use-dialog-state";
 import { useI18n } from "@/hooks/use-i18n";
-import {
-  deleteConversation,
-  listSessions,
-  MAX_SESSION_NAME_LENGTH,
-  renameConversation,
-  SESSIONS_PAGE_SIZE,
-  setConversationPinned,
-} from "@/lib/conversation-store";
-import { exportConversationMarkdown } from "@/lib/conversation-markdown";
+import { listSessions, SESSIONS_PAGE_SIZE } from "@/lib/conversation-store";
 import type { Session } from "@/lib/db";
-import { downloadTextFile } from "@/lib/download";
 
 /** Fixed widths so the server and client render the same skeleton. */
 const SKELETON_WIDTHS = ["72%", "56%", "84%", "64%", "48%", "76%"];
@@ -97,13 +65,11 @@ const LoadMore = ({ onVisible }: { onVisible: () => void }) => {
 
 const AppSidebar = () => {
   const sessionId = useParams({ strict: false, select: (params) => params.sessionId });
-  const navigate = useNavigate();
+  const pathname = useLocation({ select: (location) => location.pathname });
   const { t } = useI18n();
   const { setOpenMobile } = useSidebar();
-  const deleteDialog = useDialogState<Session>();
-  const renameDialog = useDialogState<Session>();
+  const { dialogs, ...menuActions } = useConversationDialogs();
   const [searchOpen, setSearchOpen] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const [limit, setLimit] = useState(SESSIONS_PAGE_SIZE);
 
   const sessions = useLiveQuery(() => listSessions(limit), [limit]);
@@ -145,37 +111,10 @@ const AppSidebar = () => {
 
   const loadMore = useCallback(() => setLimit((current) => current + SESSIONS_PAGE_SIZE), []);
 
-  const handleExport = async (id: string) => {
-    try {
-      const { filename, content } = await exportConversationMarkdown(id, {
-        you: t("export.you"),
-        assistant: t("export.assistant"),
-        image: t("export.image"),
-        attachment: t("export.attachment"),
-        sources: t("export.sources"),
-      });
-      downloadTextFile(content, filename, "text/markdown;charset=utf-8");
-    } catch {
-      toast.add({ title: t("export.failed"), type: "error" });
-    }
-  };
-
-  const handleDelete = async () => {
-    if (!deleteDialog.data || deleting) {
-      return;
-    }
-    setDeleting(true);
-    try {
-      const { id } = deleteDialog.data;
-      await deleteConversation(id);
-      deleteDialog.close();
-      if (id === sessionId) {
-        void navigate({ to: "/" });
-      }
-    } finally {
-      setDeleting(false);
-    }
-  };
+  // On mobile the sidebar covers the page it just opened.
+  useEffect(() => {
+    setOpenMobile(false);
+  }, [pathname, setOpenMobile]);
 
   return (
     <>
@@ -201,7 +140,7 @@ const AppSidebar = () => {
               <SidebarGroupContent>
                 <SidebarMenu>
                   {sessions.map((session) => {
-                    const { id, name, pinnedAt } = session;
+                    const { id, name } = session;
                     return (
                       <SidebarMenuItem key={id}>
                         <SidebarMenuButton
@@ -224,27 +163,7 @@ const AppSidebar = () => {
                             <MoreHorizontal />
                           </DropdownMenuTrigger>
                           <DropdownMenuContent side="right" align="start">
-                            <DropdownMenuItem onClick={() => renameDialog.show(session)}>
-                              <PencilIcon />
-                              {t("sidebar.rename")}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() => void setConversationPinned(id, !pinnedAt)}
-                            >
-                              {pinnedAt ? <PinOffIcon /> : <PinIcon />}
-                              {pinnedAt ? t("sidebar.unpin") : t("sidebar.pin")}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => void handleExport(id)}>
-                              <DownloadIcon />
-                              {t("sidebar.exportMarkdown")}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              variant="destructive"
-                              onClick={() => deleteDialog.show(session)}
-                            >
-                              <Trash2Icon />
-                              {t("common.delete")}
-                            </DropdownMenuItem>
+                            <ConversationMenuItems session={session} {...menuActions} />
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </SidebarMenuItem>
@@ -288,12 +207,15 @@ const AppSidebar = () => {
                 </TooltipContent>
               </Tooltip>
 
-              <Link to="/" className="ml-auto">
-                <Button variant="ghost">
-                  {t("sidebar.newChat")}
-                  <Plus />
-                </Button>
-              </Link>
+              <Button
+                variant="outline"
+                className="flex-1"
+                render={<Link to="/" />}
+                nativeButton={false}
+              >
+                <Plus />
+                {t("sidebar.newChat")}
+              </Button>
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarFooter>
@@ -305,42 +227,7 @@ const AppSidebar = () => {
         onNavigate={() => setOpenMobile(false)}
       />
 
-      <NameDialog
-        open={renameDialog.open}
-        onOpenChange={renameDialog.onOpenChange}
-        title={t("sidebar.renameTitle")}
-        submitLabel={t("sidebar.rename")}
-        initialName={renameDialog.data?.name}
-        maxLength={MAX_SESSION_NAME_LENGTH}
-        onSubmit={(name) => {
-          if (renameDialog.data) {
-            void renameConversation(renameDialog.data.id, name);
-          }
-        }}
-      />
-
-      <AlertDialog
-        open={deleteDialog.open}
-        onOpenChange={(open) => {
-          if (!deleting) {
-            deleteDialog.onOpenChange(open);
-          }
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("sidebar.deleteTitle")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("sidebar.deleteDescription")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleting}>{t("common.cancel")}</AlertDialogCancel>
-            <AlertDialogAction disabled={deleting} onClick={() => void handleDelete()}>
-              {deleting && <Spinner />}
-              {t("common.delete")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {dialogs}
     </>
   );
 };

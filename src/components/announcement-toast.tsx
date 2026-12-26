@@ -1,5 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { useModelCatalogState } from "@/components/model-catalog-provider";
 import { toast } from "@/components/ui/toast";
 import { useI18n } from "@/hooks/use-i18n";
@@ -26,45 +26,60 @@ const writeDismissed = (id: string) => {
   }
 };
 
-/** Shows the deployment's Announcement as a toast that stays until the visitor closes it. */
+/**
+ * Shows the deployment's Announcement as a toast that stays until the visitor closes it. Leaving
+ * the page this is rendered on takes it down without dismissing it.
+ */
 const AnnouncementToast = () => {
   const { announcement } = useModelCatalogState();
   const { t, locale } = useI18n();
   const router = useRouter();
-  const shownRef = useRef<string | null>(null);
+  const id = announcement ? announcementId(announcement) : null;
 
-  useEffect(() => {
+  const show = useEffectEvent((onClose: () => void) => {
     if (!announcement) {
       return;
     }
-    const id = announcementId(announcement);
-    if (shownRef.current === id || readDismissed() === id) {
-      return;
-    }
-    shownRef.current = id;
-    const toastId = `announcement-${id}`;
-    const { description, url } = announcement;
-    toast.add({
-      id: toastId,
-      title: localizeText(announcement.title, locale),
+    const { title, description, url } = announcement;
+    const toastId = toast.add({
+      title: localizeText(title, locale),
       description: description ? localizeText(description, locale) : undefined,
       timeout: 0,
-      onClose: () => writeDismissed(id),
+      onClose,
       actionProps: url
         ? {
             children: t("announcement.details"),
             onClick: () => {
+              toast.close(toastId);
               if (isSitePath(url)) {
                 router.history.push(url);
               } else {
                 window.open(url, "_blank", "noopener");
               }
-              toast.close(toastId);
             },
           }
         : undefined,
     });
-  }, [announcement, locale, t, router]);
+    return toastId;
+  });
+
+  useEffect(() => {
+    if (!id || readDismissed() === id) {
+      return;
+    }
+    let leaving = false;
+    const toastId = show(() => {
+      if (!leaving) {
+        writeDismissed(id);
+      }
+    });
+    return () => {
+      leaving = true;
+      if (toastId) {
+        toast.close(toastId);
+      }
+    };
+  }, [id, locale]);
 
   return null;
 };

@@ -30,7 +30,8 @@ const toastViewportVariants = cva(
     variants: {
       position: {
         "bottom-right": "bottom-4",
-        "top-right": "top-4",
+        // Below the page header, whose buttons must stay reachable.
+        "top-right": "top-16",
       },
     },
     defaultVariants: { position: "bottom-right" },

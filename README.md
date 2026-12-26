@@ -89,7 +89,7 @@ CF_AI_GATEWAY_MODELS="google-ai-studio/gemini-4-hydrogen?name=Gemini+4+Hydrogen&
 
 ### APP_ANNOUNCEMENT
 
-右上角公告，关闭后内容变化时才再次出现：
+首页右上角的公告，关闭后内容变化时才再次出现：
 
 ```bash
 APP_ANNOUNCEMENT='{"title":"新功能上线","description":{"en":"...","zh-CN":"..."},"url":"https://..."}'

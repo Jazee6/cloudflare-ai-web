@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import * as v from "valibot";
 import ChatInput, { type onSendMessageProps } from "@/components/chat-input";
 import ChatLayout from "@/components/chat-layout";
+import { ConversationTitle } from "@/components/conversation-actions";
 import ContextIndicator from "@/components/context-indicator";
 import { preloadMarkdown } from "@/components/markdown";
 import ChatList from "@/components/chat-list";
@@ -45,6 +46,7 @@ function Page() {
   return (
     <ChatLayout
       authDialog={authDialog}
+      title={<ConversationTitle sessionId={sessionId} />}
       bottomBar={
         <ChatInput
           models={models}
