@@ -18,7 +18,7 @@
 
 - [Source code and deployment guide](https://github.com/Jazee6/cloudflare-ai-web)
 - [English README](https://github.com/Jazee6/cloudflare-ai-web/blob/main/README.en.md)
-- [Changelog](https://github.com/Jazee6/cloudflare-ai-web/blob/main/CHANGELOG.md)
+- [Changelog](https://github.com/Jazee6/cloudflare-ai-web/releases)
 
 ## 中文简介
 
