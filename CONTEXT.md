@@ -104,6 +104,14 @@ _Avoid_: Billing history, usage log, stats
 Producing a new response for the latest prompt that replaces the latest response in its Conversation History once the new response succeeds. Earlier responses cannot be retried.
 _Avoid_: Regenerate, rerun, redo
 
+**Prompt Edit**:
+Rewording a prompt that was already sent and requesting a new response to it. Editing the latest prompt replaces it within its Conversation History; editing an earlier one leaves that Conversation History untouched and creates a Fork.
+_Avoid_: Resend, message revision, prompt version
+
+**Fork**:
+A new, independent Conversation History that starts with a copy of another one's messages up to a chosen point. Later changes to either one never affect the other.
+_Avoid_: Branch, thread, message tree
+
 **Reference Image**:
 An image explicitly attached to a single image generation prompt, either uploaded or chosen from the images in the current Conversation History, to guide image editing or variation. An image generation model receives only that prompt and its Reference Images, never the rest of the Conversation History.
 _Avoid_: Image context, input history, mask
