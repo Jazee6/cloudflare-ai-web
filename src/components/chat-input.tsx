@@ -717,7 +717,7 @@ const ChatInput = ({
         {(field) => (
           <Field>
             {/* The empty input disables only the send button, so the group keeps its normal look. */}
-            <InputGroup className="rounded-2xl shadow-sm transition-[border-color,box-shadow] focus-within:shadow-md has-disabled:bg-transparent has-disabled:opacity-100 has-[[data-slot=input-group-control]:focus-visible]:ring-0 dark:has-disabled:bg-input/30">
+            <InputGroup className="rounded-md border-3 border-border transition-all focus-within:border-primary has-disabled:bg-transparent has-disabled:opacity-100 has-[[data-slot=input-group-control]:focus-visible]:border-primary has-[[data-slot=input-group-control]:focus-visible]:ring-0 dark:has-disabled:bg-input/30">
               {hasTopAddon && (
                 <InputGroupAddon align="block-start" className="flex-wrap gap-2">
                   {referenceImages.map((reference) => (

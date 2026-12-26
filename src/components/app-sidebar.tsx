@@ -67,7 +67,7 @@ const AppSidebar = () => {
   const sessionId = useParams({ strict: false, select: (params) => params.sessionId });
   const pathname = useLocation({ select: (location) => location.pathname });
   const { t } = useI18n();
-  const { setOpenMobile } = useSidebar();
+  const { isMobile, setOpenMobile } = useSidebar();
   const { dialogs, ...menuActions } = useConversationDialogs();
   const [searchOpen, setSearchOpen] = useState(false);
   const [limit, setLimit] = useState(SESSIONS_PAGE_SIZE);
@@ -162,7 +162,11 @@ const AppSidebar = () => {
                           >
                             <MoreHorizontal />
                           </DropdownMenuTrigger>
-                          <DropdownMenuContent side="right" align="start">
+                          <DropdownMenuContent
+                            side={isMobile ? "bottom" : "right"}
+                            align={isMobile ? "end" : "start"}
+                            className="w-auto"
+                          >
                             <ConversationMenuItems session={session} {...menuActions} />
                           </DropdownMenuContent>
                         </DropdownMenu>
@@ -208,13 +212,13 @@ const AppSidebar = () => {
               </Tooltip>
 
               <Button
-                variant="outline"
-                className="flex-1"
+                variant="ghost"
+                className="ml-auto"
                 render={<Link to="/" />}
                 nativeButton={false}
               >
-                <Plus />
                 {t("sidebar.newChat")}
+                <Plus />
               </Button>
             </SidebarMenuItem>
           </SidebarMenu>

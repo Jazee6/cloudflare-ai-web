@@ -25,6 +25,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
@@ -153,6 +154,7 @@ export const ConversationMenuItems = ({
         <DownloadIcon />
         {t("sidebar.exportMarkdown")}
       </DropdownMenuItem>
+      <DropdownMenuSeparator />
       <DropdownMenuItem variant="destructive" onClick={() => onDelete(session)}>
         <Trash2Icon />
         {t("common.delete")}
