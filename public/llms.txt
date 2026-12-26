@@ -11,7 +11,9 @@
 - Documents (Workers AI `toMarkdown`) and web pages as context for any chat model.
 - Read-only Cloudflare AI Search knowledge bases (RAG) with citations.
 - Model layout: hide, group and reorder models; voice input and read-aloud; token usage ledger with estimated cost.
-- Conversations stored locally in IndexedDB, exportable and importable as JSON.
+- Conversation search, pinning and renaming; editing sent prompts; forking a conversation from any response.
+- Sandboxed previews of HTML and SVG code blocks, and Mermaid diagrams.
+- Conversations stored locally in IndexedDB, exportable and importable as JSON; single conversations export as Markdown.
 - Optional shared access password (`APP_PASSWORD`); installable as a PWA that opens offline.
 
 ## Links
@@ -30,6 +32,8 @@ Cloudflare AI Web 是一个开源、可自部署的 AI 对话平台，基于 Clo
 - 会话内生图与改图，最多 4 张参考图。
 - 文档解析、网页提取，以及 Cloudflare AI Search 知识库检索（RAG）与引用展示。
 - 模型隐藏、分组与排序；语音输入与朗读；Token 用量与费用估算。
+- 对话搜索、置顶、重命名；编辑已发送的提示词；从任意回复分叉对话。
+- 沙箱预览 HTML / SVG 代码块与 Mermaid 图表；单个对话导出 Markdown。
 - 可设置访问密码；可安装为 PWA，离线也能打开。
 
 - [源码与部署说明](https://github.com/Jazee6/cloudflare-ai-web)

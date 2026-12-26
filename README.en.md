@@ -15,6 +15,8 @@ Example: [ai.vuiki.com](https://ai.vuiki.com) (quota may run out; deploying your
 - Image generation in conversations, with params and up to 4 reference images
 - Document parsing, webpage extraction, and AI Search Knowledge Base (RAG)
 - Voice input and read-aloud, Custom Instructions, model groups and ordering
+- Conversation search (⌘K), pinning and renaming; edit sent prompts and fork from any response
+- Previews for HTML / SVG code blocks and Mermaid diagrams; export a conversation as Markdown
 - Data stays in the browser, with export and import
 - Works offline as a PWA; optional access password
 
