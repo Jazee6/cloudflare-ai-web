@@ -415,7 +415,7 @@ function ModelTable({ rows, series }: { rows: ModelUsageRow[]; series: Map<strin
                     <Button
                       variant="ghost"
                       size="sm"
-                      className={cn("-mx-2.5", numeric && "flex-row-reverse")}
+                      className={cn("-mx-2 px-2", numeric && "flex-row-reverse")}
                       onClick={header.column.getToggleSortingHandler()}
                     >
                       <FlexRender header={header} />
