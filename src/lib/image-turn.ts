@@ -36,6 +36,14 @@ export const getImageBlobs = (message: UIMessage, type: ImagePartType): Blob[] =
 export const getPromptText = (message: UIMessage) =>
   message.parts.find((part) => part.type === "text")?.text;
 
+/** The prompt reworded; its images, attachments and image parameters stay. */
+export const withPromptText = (message: UIMessage, text: string): UIMessage => ({
+  ...message,
+  parts: message.parts.some((part) => part.type === "text")
+    ? message.parts.map((part) => (part.type === "text" ? { ...part, text } : part))
+    : [...message.parts, { type: "text", text }],
+});
+
 /**
  * Fixes the seed a prompt is generated with. A new prompt keeps a manually entered seed;
  * a Retry rolls a new one unless the seed is locked.

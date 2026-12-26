@@ -82,6 +82,8 @@ export const zhCN: Record<MessageKey, string> = {
   "chat.loadHistoryFailed": "无法加载对话记录。",
   "chat.saveMessageFailed": "无法将消息保存到对话记录。",
   "chat.savePromptFailed": "无法将提示词保存到对话记录。",
+  "chat.forked": "已分叉为新对话。",
+  "chat.forkFailed": "无法从这里分叉出新对话。",
 
   "context.messagesShort": "{included}/{total} 条",
   "context.percentShort": "Context {percent}%",
@@ -110,6 +112,7 @@ export const zhCN: Record<MessageKey, string> = {
 
   "message.copy": "复制",
   "message.copied": "已复制",
+  "message.fork": "从这里分叉",
   "message.sources": "来源（{count}）",
   "message.readAloud": "朗读",
   "message.stopReading": "停止朗读",

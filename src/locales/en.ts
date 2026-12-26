@@ -80,6 +80,8 @@ export const en = {
   "chat.loadHistoryFailed": "Unable to load chat history.",
   "chat.saveMessageFailed": "Unable to save the message to chat history.",
   "chat.savePromptFailed": "Unable to save the prompt to chat history.",
+  "chat.forked": "Continued in a new chat.",
+  "chat.forkFailed": "Unable to create a new chat from here.",
 
   "context.messagesShort": "{included}/{total} msgs",
   "context.percentShort": "{percent}% context",
@@ -105,6 +107,7 @@ export const en = {
 
   "message.copy": "Copy",
   "message.copied": "Copied",
+  "message.fork": "Continue in a new chat",
   "message.sources": "Sources ({count})",
   "message.readAloud": "Read aloud",
   "message.stopReading": "Stop",

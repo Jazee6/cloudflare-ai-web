@@ -10,13 +10,15 @@ import { stopGlobalSpeech } from "@/hooks/use-speech-synthesis";
 import {
   appendConversationMessage,
   createUserMessage,
+  forkConversation,
   loadConversationHistory,
   replaceConversationResponse,
+  replaceLatestPrompt,
 } from "@/lib/conversation-store";
 import type { ContextAttachmentData } from "@/lib/context-attachments";
 import { createFailedResponse, isFailedResponse } from "@/lib/failed-response";
 import { fitImagePartsWithinLimit } from "@/lib/image-compression";
-import { getImageEntryMetadata } from "@/lib/image-models";
+import { getImageEntryMetadata, MAX_IMAGE_PROMPT_LENGTH } from "@/lib/image-models";
 import {
   createImageResponseMessage,
   getImageBlobs,
@@ -24,6 +26,7 @@ import {
   isImageTurn,
   requestImage,
   resolveImageSeed,
+  withPromptText,
 } from "@/lib/image-turn";
 import { type AppError, appError, parseAppError } from "@/lib/error-codes";
 import { translateErrorNow, translateNow } from "@/lib/i18n";
@@ -31,6 +34,7 @@ import {
   buildModelContext,
   encodeGeneratedImages,
   expandImageTurns,
+  getMessageContentLength,
   MODEL_CONTEXT_MAX_CHARS,
 } from "@/lib/model-context";
 import type { Model } from "@/lib/models";
@@ -283,6 +287,17 @@ export const useConversation = ({
     ]);
   };
 
+  /** The selected image model, or the one the prompt was written for. */
+  const resolveImageModel = (prompt: UIMessage) => {
+    const selected = getStoredModel(modelsRef.current);
+    const modelId = getImageEntryMetadata(prompt)?.modelId;
+    return selected?.type === "Text to Image"
+      ? selected
+      : modelsRef.current.find(
+          (candidate) => candidate.id === modelId && candidate.type === "Text to Image",
+        );
+  };
+
   /**
    * Generates the image for a prompt already in Conversation History and saves it, in place of
    * `replacedId` when retrying. The prompt's image model is used unless another image model is
@@ -297,13 +312,7 @@ export const useConversation = ({
     const isCurrent = () => sessionIdRef.current === turnSessionId;
     const metadata = getImageEntryMetadata(prompt);
     const text = getPromptText(prompt);
-    const selected = getStoredModel(modelsRef.current);
-    const model =
-      selected?.type === "Text to Image"
-        ? selected
-        : modelsRef.current.find(
-            (candidate) => candidate.id === metadata?.modelId && candidate.type === "Text to Image",
-          );
+    const model = resolveImageModel(prompt);
 
     setActiveTurn("image");
     if (!text || !metadata?.params || !model) {
@@ -376,6 +385,92 @@ export const useConversation = ({
       latest?.role === "assistant" && latest.id !== unsavedIdRef.current ? latest : null;
     retryRequestRef.current = true;
     return regenerate();
+  };
+
+  /** Why a prompt could not be answered with the current model, checked before anything changes. */
+  const findPromptError = (prompt: UIMessage): AppError | undefined => {
+    if (isImageTurn(prompt)) {
+      return resolveImageModel(prompt) ? undefined : appError("selectImageModel");
+    }
+    const selected = getStoredModel(modelsRef.current);
+    if (!selected) {
+      return appError("noChatModels");
+    }
+    if (selected.type !== "Text Generation") {
+      return appError("selectChatModel");
+    }
+    return getMessageContentLength(prompt.parts) > MODEL_CONTEXT_MAX_CHARS
+      ? appError("messageTooLong")
+      : undefined;
+  };
+
+  const openFork = async (point: Parameters<typeof forkConversation>[1]) => {
+    let forkId: string;
+    try {
+      forkId = await forkConversation(sessionId, point);
+    } catch {
+      showToast(translateNow("chat.forkFailed"));
+      return false;
+    }
+    // `?new` answers the edited prompt; a Fork that ends with a response has nothing to answer.
+    void navigate({
+      to: "/c/$sessionId",
+      params: { sessionId: forkId },
+      search: "prompt" in point ? { new: true } : {},
+    });
+    toast.add({ title: translateNow("chat.forked"), type: "success" });
+    return true;
+  };
+
+  /** Creates a Fork that ends with the given response and opens it. */
+  const fork = (messageId: string) => openFork({ throughId: messageId });
+
+  /**
+   * Performs a Prompt Edit: the latest prompt is replaced here, an earlier one is answered in a
+   * Fork. Returns whether the edit was accepted.
+   */
+  const editPrompt = async (promptId: string, text: string): Promise<boolean> => {
+    const index = messages.findIndex((message) => message.id === promptId);
+    if (index === -1) {
+      return false;
+    }
+    const prompt = withPromptText(messages[index], text);
+    if (isImageTurn(prompt) && text.length > MAX_IMAGE_PROMPT_LENGTH) {
+      showToast(
+        translateNow("chatInput.imagePromptTooLong", {
+          max: MAX_IMAGE_PROMPT_LENGTH.toLocaleString(),
+        }),
+      );
+      return false;
+    }
+    const error = findPromptError(prompt);
+    if (error) {
+      showError(error);
+      return false;
+    }
+    if (messages.findLast((message) => message.role === "user")?.id !== promptId) {
+      return openFork({ prompt });
+    }
+
+    stopGlobalSpeech();
+    resetAuthRetry();
+    setLastError(null);
+    try {
+      await replaceLatestPrompt(sessionId, prompt);
+    } catch {
+      showToast(translateNow("chat.savePromptFailed"));
+      return false;
+    }
+    setMessages([...messages.slice(0, index), prompt]);
+    retriedRef.current = null;
+    unsavedIdRef.current = null;
+    if (isImageTurn(prompt)) {
+      void runImageTurn(prompt);
+    } else {
+      setActiveTurn("chat");
+      void regenerate();
+    }
+    return true;
   };
 
   const { authDialog, handleUnauthorized, resetAuthRetry } = useAuthRetry(retry);
@@ -501,6 +596,8 @@ export const useConversation = ({
     sendImagePrompt,
     stop,
     retry,
+    editPrompt,
+    fork,
     authDialog,
     handleUnauthorized,
   };

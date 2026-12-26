@@ -6,14 +6,17 @@ import {
   createConversation,
   createUserMessage,
   deleteConversation,
+  forkConversation,
   listSessions,
   loadConversationHistory,
   renameConversation,
   replaceConversationResponse,
+  replaceLatestPrompt,
   SESSIONS_PAGE_SIZE,
   setConversationPinned,
 } from "@/lib/conversation-store";
 import { db, type StoredMessage } from "@/lib/db";
+import { withPromptText } from "@/lib/image-turn";
 
 const textOf = (message: StoredMessage) => message.parts.find((part) => part.type === "text")?.text;
 
@@ -199,4 +202,101 @@ test("createUserMessage persists Context Attachments alongside text", async () =
     type: "data-context-attachment",
     data: { title: "notes.md" },
   });
+});
+
+/** A conversation of `turns` prompts and responses, one second apart. */
+const createTurns = async (turns: number) => {
+  tick();
+  const sessionId = await createConversation({ ...createUserMessage("prompt 0"), id: "p0" });
+  for (let turn = 0; turn < turns; turn++) {
+    if (turn > 0) {
+      tick();
+      await appendConversationMessage(sessionId, {
+        ...createUserMessage(`prompt ${turn}`),
+        id: `p${turn}`,
+      });
+    }
+    tick();
+    await appendConversationMessage(sessionId, {
+      id: `r${turn}`,
+      role: "assistant",
+      parts: [{ type: "text", text: `response ${turn}` }],
+      metadata: { modelName: "Test" },
+    });
+  }
+  tick();
+  return sessionId;
+};
+
+test("replaceLatestPrompt rewords the prompt and drops its response", async () => {
+  const sessionId = await createTurns(2);
+  const prompt = (await loadConversationHistory(sessionId))[2];
+
+  await replaceLatestPrompt(sessionId, withPromptText(prompt, "reworded"));
+
+  const history = await loadConversationHistory(sessionId);
+  expect(history.map((message) => message.id)).toEqual(["p0", "r0", "p1"]);
+  expect(textOf(history[2])).toBe("reworded");
+  expect(history[2].createdAt).toEqual(prompt.createdAt);
+});
+
+test("replaceLatestPrompt rejects a prompt of another conversation", async () => {
+  await createTurns(1);
+  const [prompt] = await db.message.where("id").equals("p0").toArray();
+
+  await expect(replaceLatestPrompt("elsewhere", prompt)).rejects.toThrow();
+  expect(await db.message.count()).toBe(2);
+});
+
+test("a Fork copies the messages through a response and leaves the original alone", async () => {
+  const sessionId = await createTurns(3);
+  await setConversationPinned(sessionId, true);
+  const original = await loadConversationHistory(sessionId);
+
+  const forkId = await forkConversation(sessionId, { throughId: "r1" });
+
+  const fork = await loadConversationHistory(forkId);
+  expect(fork.map(textOf)).toEqual(["prompt 0", "response 0", "prompt 1", "response 1"]);
+  expect(fork[1].metadata).toEqual({ modelName: "Test" });
+  expect(fork.some((message) => original.some(({ id }) => id === message.id))).toBe(false);
+  expect(await loadConversationHistory(sessionId)).toEqual(original);
+  const session = await db.session.get(forkId);
+  expect(session?.name).toBe("prompt 0");
+  expect(session).not.toHaveProperty("pinnedAt");
+});
+
+test("editing an earlier prompt forks before it and ends with the edited prompt", async () => {
+  const sessionId = await createTurns(3);
+  const prompt = (await loadConversationHistory(sessionId))[2];
+
+  const forkId = await forkConversation(sessionId, { prompt: withPromptText(prompt, "reworded") });
+
+  const fork = await loadConversationHistory(forkId);
+  expect(fork.map(textOf)).toEqual(["prompt 0", "response 0", "reworded"]);
+  expect(await loadConversationHistory(sessionId)).toHaveLength(6);
+});
+
+test("a Fork keeps the order of messages that share a time", async () => {
+  const createdAt = new Date(Date.UTC(2026, 0, 1));
+  await db.session.add({ id: "same", name: "same", updatedAt: createdAt });
+  await db.message.bulkAdd(
+    Array.from({ length: 20 }, (_, index) => ({
+      ...storedMessage("same", index),
+      id: `m${String(index).padStart(2, "0")}`,
+      createdAt,
+    })),
+  );
+
+  const forkId = await forkConversation("same", { throughId: "m19" });
+
+  expect((await loadConversationHistory(forkId)).map(textOf)).toEqual(
+    Array.from({ length: 20 }, (_, index) => `message ${index}`),
+  );
+});
+
+test("forkConversation rejects an unknown message without creating a session", async () => {
+  const sessionId = await createTurns(1);
+
+  await expect(forkConversation(sessionId, { throughId: "missing" })).rejects.toThrow();
+  expect(await db.session.count()).toBe(1);
 });

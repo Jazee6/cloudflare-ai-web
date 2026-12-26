@@ -5,6 +5,7 @@ import {
   getImageBlobs,
   isImageTurn,
   resolveImageSeed,
+  withPromptText,
 } from "@/lib/image-turn";
 import type { Model } from "@/lib/models";
 
@@ -49,6 +50,23 @@ test("prompt messages keep only as many Reference Images as the model accepts", 
     referenceImages: [png()],
   });
   expect(withoutReferences.parts).toEqual([{ type: "text", text: "a cat" }]);
+});
+
+test("a reworded prompt keeps its images and image parameters", () => {
+  const prompt = createImagePromptMessage({
+    text: "a cat",
+    model: model("@cf/black-forest-labs/flux-2-dev"),
+    params: { width: 1024, seed: 7 },
+    referenceImages: [png()],
+  });
+
+  const reworded = withPromptText(prompt, "a dog");
+
+  expect(reworded).toEqual({
+    ...prompt,
+    parts: [prompt.parts[0], { type: "text", text: "a dog" }],
+  });
+  expect(isImageTurn(reworded)).toBe(true);
 });
 
 test("a new prompt keeps a manual seed and a Retry rolls one unless locked", () => {

@@ -35,6 +35,8 @@ const ChatList = memo(
     status,
     unansweredError,
     onRetry,
+    onEditPrompt,
+    onFork,
     onUseAsReference,
     className,
   }: {
@@ -44,6 +46,10 @@ const ChatList = memo(
     unansweredError?: AppError | null;
     /** Retries the latest response; only offered on that response. */
     onRetry?: () => void;
+    /** Performs a Prompt Edit; resolves to whether it was accepted. */
+    onEditPrompt?: (messageId: string, text: string) => Promise<boolean>;
+    /** Creates a Fork that ends with the given response. */
+    onFork?: (messageId: string) => void;
     /** Offered on every image in the conversation while the selected model takes references. */
     onUseAsReference?: (image: Blob) => void;
     className?: string;
@@ -64,7 +70,13 @@ const ChatList = memo(
                 scrollAnchor
                 className="ani-slide-top"
               >
-                <UserChatItem message={message} onUseAsReference={onUseAsReference} />
+                <UserChatItem
+                  message={message}
+                  onEdit={
+                    onEditPrompt && !busy ? (text) => onEditPrompt(message.id, text) : undefined
+                  }
+                  onUseAsReference={onUseAsReference}
+                />
               </MessageScrollerItem>
             );
           }
@@ -96,6 +108,7 @@ const ChatList = memo(
                   message={message}
                   streaming={busy && isLastMessage}
                   onRetry={isLastMessage && !busy ? onRetry : undefined}
+                  onFork={onFork && !busy ? () => onFork(message.id) : undefined}
                   onUseAsReference={onUseAsReference}
                 />
               </MessageScrollerItem>

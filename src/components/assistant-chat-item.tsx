@@ -5,6 +5,7 @@ import {
   CheckIcon,
   ChevronRightIcon,
   CopyIcon,
+  GitForkIcon,
   ImagePlusIcon,
   RefreshCcwIcon,
   SquareIcon,
@@ -122,12 +123,15 @@ const AssistantChatItem = ({
   message,
   streaming,
   onRetry,
+  onFork,
   onUseAsReference,
 }: {
   message: UIMessage;
   /** Only the live response streams; a stopped one keeps its parts' "streaming" state. */
   streaming: boolean;
   onRetry?: () => void;
+  /** Continues from this response in a new conversation. */
+  onFork?: () => void;
   onUseAsReference?: (image: Blob) => void;
 }) => {
   const { t } = useI18n();
@@ -203,6 +207,7 @@ const AssistantChatItem = ({
     Boolean(
       text ||
       onRetry ||
+      onFork ||
       referenceImages.length > 0 ||
       gatewayCacheHit ||
       gatewayDlpAction ||
@@ -293,6 +298,11 @@ const AssistantChatItem = ({
             {onRetry && (
               <ActionButton label={t("common.retry")} onClick={onRetry}>
                 <RefreshCcwIcon />
+              </ActionButton>
+            )}
+            {onFork && (
+              <ActionButton label={t("message.fork")} onClick={onFork}>
+                <GitForkIcon />
               </ActionButton>
             )}
             {referenceImages.map((image, index) => (

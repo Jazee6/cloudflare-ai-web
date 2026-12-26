@@ -51,6 +51,68 @@ export const appendConversationMessage = async (sessionId: string, message: UIMe
   });
 };
 
+const messagesInOrder = (sessionId: string, from: Date | typeof Dexie.minKey = Dexie.minKey) =>
+  db.message
+    .where("[sessionId+createdAt]")
+    .between([sessionId, from], [sessionId, Dexie.maxKey])
+    .toArray();
+
+/** Completes a Prompt Edit of the latest prompt: it takes the new parts and loses its response. */
+export const replaceLatestPrompt = async (sessionId: string, prompt: UIMessage) => {
+  await db.transaction("rw", db.session, db.message, async () => {
+    const stored = await db.message.get(prompt.id);
+    if (!stored || stored.sessionId !== sessionId) {
+      throw new Error("The edited prompt is not in this conversation.");
+    }
+    const following = await messagesInOrder(sessionId, stored.createdAt);
+    const index = following.findIndex((message) => message.id === prompt.id);
+    await db.message.bulkDelete(following.slice(index + 1).map((message) => message.id));
+    await db.message.update(prompt.id, { parts: prompt.parts });
+    await db.session.update(sessionId, { updatedAt: new Date() });
+  });
+};
+
+/**
+ * Creates a Fork and returns its session id. It copies the messages up to and including
+ * `throughId`, or those before `prompt`, which then ends the Fork in its edited form. The whole
+ * stored history is copied, not only the part the page has loaded.
+ */
+export const forkConversation = async (
+  sessionId: string,
+  point: { throughId: string } | { prompt: UIMessage },
+): Promise<string> => {
+  const forkId = crypto.randomUUID();
+  await db.transaction("rw", db.session, db.message, async () => {
+    const session = await db.session.get(sessionId);
+    const history = await messagesInOrder(sessionId);
+    const pointId = "prompt" in point ? point.prompt.id : point.throughId;
+    const index = history.findIndex((message) => message.id === pointId);
+    if (!session || index === -1) {
+      throw new Error("The message to fork from is not in this conversation.");
+    }
+
+    const now = new Date();
+    const messages: StoredMessage[] = [
+      ...history.slice(0, "prompt" in point ? index : index + 1),
+      ...("prompt" in point ? [{ ...point.prompt, sessionId, createdAt: now }] : []),
+    ];
+    let previous = Number.NEGATIVE_INFINITY;
+    const copies = messages.map((message) => {
+      // Messages with the same time are ordered by id, and copies get new ids.
+      previous = Math.max(previous + 1, message.createdAt.getTime());
+      return {
+        ...message,
+        id: generateId(),
+        sessionId: forkId,
+        createdAt: new Date(previous),
+      };
+    });
+    await db.session.add({ id: forkId, name: session.name, updatedAt: now });
+    await db.message.bulkAdd(copies);
+  });
+  return forkId;
+};
+
 /** Completes a Retry: the new response takes the place of the one it was retried from. */
 export const replaceConversationResponse = async (
   sessionId: string,

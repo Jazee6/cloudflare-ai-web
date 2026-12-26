@@ -33,6 +33,8 @@ function Page() {
     sendImagePrompt,
     stop,
     retry,
+    editPrompt,
+    fork,
     authDialog,
     handleUnauthorized,
   } = useConversation({ sessionId, isNew, models });
@@ -64,6 +66,8 @@ function Page() {
         messages={messages}
         unansweredError={unansweredError}
         onRetry={retry}
+        onEditPrompt={editPrompt}
+        onFork={(messageId) => void fork(messageId)}
         onUseAsReference={
           canUseAsReference
             ? (image) => void imageTurn.addReferenceImages([{ blob: image }])
