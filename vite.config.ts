@@ -4,6 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { nitro } from "nitro/vite";
+import vibegarden from "vibegarden/vite";
 import { defineConfig, type PluginOption } from "vite";
 import { resolveDeploymentTarget } from "./scripts/deployment-target.ts";
 import { resolveSiteUrl } from "./scripts/site-url.ts";
@@ -42,5 +43,6 @@ export default defineConfig({
     viteReact(),
     babel({ presets: [reactCompilerPreset()] }),
     siteFiles({ siteUrl }),
+    vibegarden(),
   ],
 });
